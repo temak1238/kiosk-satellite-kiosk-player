@@ -131,6 +131,12 @@ Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auc
 - Wechselt der Benutzer während eines Films (z. B. durch Gesichtserkennung), läuft der Film für den weiter, der ihn gestartet hat. Die Mediathek wechselt.
 - Bilder und Listen des vorigen Benutzers werden beim Wechsel verworfen, späte Antworten ebenso.
 
+## Nächste Folge
+
+- Nach dem Ende einer Folge bietet eine Karte die nächste an und startet sie nach 10 Sekunden, auch über Staffeln hinweg. Sonderfolgen (Staffel 0) führen nirgends hin.
+- Kennt Plex den Beginn des Abspanns (`Marker`, braucht Plex Pass), erscheint dort schon der Knopf „Nächste Folge“.
+- Bremse: Nach 3 von selbst gestarteten Folgen ohne Berührung fragt der Player „Schaust du noch?“. Zahl einstellbar. Die Sperre gilt vor jeder neuen Folge.
+
 ## Musik und Video
 
 - Startet ein Video, pausiert das Plugin den Player des Kiosks (`sendspinControl`, auch für einen gesteuerten Lautsprecher in Music Assistant). Wer zuletzt startet, gewinnt: Musik während eines Videos pausiert das Video.
@@ -154,7 +160,7 @@ Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auc
 2. **0.2:** Plex-Benutzer je Kiosk-Benutzer.
 3. **0.3:** YouTube mit freigegebenen Kanälen (veröffentlicht, Test am Gerät offen).
 4. **0.4:** Google-Anmeldung für YouTube (gebaut, Test am Gerät offen).
-5. **Danach:** Start eines Titels aus Home Assistant, nächste Folge automatisch, Vorwarnung vor der Sperre (falls gewünscht).
+5. **Danach:** Start eines Titels aus Home Assistant, Vorwarnung vor der Sperre (falls gewünscht).
 6. **Jellyfin**, falls gewünscht.
 7. **Später:** Aufnahme bei den Community-Plugins, Smart Clock.
 

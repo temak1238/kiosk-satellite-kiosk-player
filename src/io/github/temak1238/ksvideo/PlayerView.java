@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.format.DateFormat;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -39,6 +40,10 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
     private final TextView clock;
     private final TextView end;
     private final SeekBar seek;
+    private final TextView skip;
+    /** Offers the next episode after the end. */
+    private LinearLayout card;
+    private TextView cardText;
     private boolean dragging;
     private boolean shownPlaying = true;
     private int hideId;
@@ -127,6 +132,13 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
         controls.addView(bottom, new LayoutParams(-1, -2, Gravity.BOTTOM));
         addView(controls, new LayoutParams(-1, -1));
 
+        skip = ui.button(T.s("Nächste Folge", "Next episode"), true, () -> plugin.playNext(playback, true));
+        skip.setVisibility(GONE);
+        LayoutParams slp = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        // Above the row of buttons, which may show at the same time.
+        slp.setMargins(0, 0, ui.px(20), ui.px(124));
+        addView(skip, slp);
+
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 if (fromUser) clock.setText(times(playback.duration() * progress / 1000));
@@ -154,6 +166,45 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
     private void skip(long by) {
         playback.seek(playback.position() + by);
         wake();
+    }
+
+    private void offerNext() {
+        controls.setVisibility(GONE);
+        skip.setVisibility(GONE);
+        spinner.setVisibility(GONE);
+        message.setVisibility(GONE);
+        cues.setVisibility(GONE);
+        if (card == null) {
+            FrameLayout shade = new FrameLayout(getContext());
+            shade.setBackgroundColor(0xE6000000);
+            shade.setClickable(true);
+            card = ui.box(true);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            ImageView still = ui.picture();
+            int w = Math.min(ui.px(360), Math.max(ui.px(160), getWidth() - ui.px(80)));
+            // Low screens need the height for the buttons.
+            if (getHeight() > 0) w = Math.min(w, Math.max(ui.px(120), (getHeight() - ui.px(220)) * 16 / 9));
+            card.addView(still, new LinearLayout.LayoutParams(w, w * 9 / 16));
+            plugin.images.load(still, playback.next.thumb, 480, 270);
+            TextView title = ui.line(playback.next.shortNumber() + " · " + playback.next.title, 20, 600, "onSurface");
+            title.setTextColor(Color.WHITE);
+            title.setGravity(Gravity.CENTER);
+            card.addView(title, Ui.at(-1, -2, 0, ui.px(16)));
+            cardText = ui.text("", 16, 400, "onSurface");
+            cardText.setTextColor(0xFFDDDDDD);
+            cardText.setGravity(Gravity.CENTER);
+            card.addView(cardText, Ui.at(-1, -2, 0, ui.px(6)));
+            LinearLayout row = ui.box(false);
+            row.addView(ui.button(T.s("Abspielen", "Play"), true, () -> plugin.playNext(playback, true)));
+            row.addView(ui.button(T.s("Beenden", "Stop"), false, plugin::stopPlayback), Ui.at(-2, -2, ui.px(12), 0));
+            card.addView(row, Ui.at(-2, -2, 0, ui.px(18)));
+            LayoutParams lp = new LayoutParams(-1, -2, Gravity.CENTER);
+            lp.leftMargin = lp.rightMargin = ui.px(24);
+            shade.addView(card, lp);
+            addView(shade, new LayoutParams(-1, -1));
+        }
+        cardText.setText(playback.asking ? T.s("Schaust du noch?", "Are you still watching?")
+            : T.s("Nächste Folge in ", "Next episode in ") + playback.secondsToNext() + " s");
     }
 
     private void wake() {
@@ -206,6 +257,11 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
     public void changed() {
         boolean playing = playback.playing();
         setKeepScreenOn(playing);
+        if (playback.ended) {
+            offerNext();
+            return;
+        }
+        skip.setVisibility(playback.credits() ? VISIBLE : GONE);
         if (playing != shownPlaying) {
             shownPlaying = playing;
             Drawable d = ui.theme.icon(playing ? "mdi:pause" : "mdi:play", "onPrimary");
@@ -254,6 +310,13 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
         clp.width = nw;
         clp.height = nh;
         cues.setLayoutParams(clp);
+    }
+
+    /** Every touch shows that somebody is still there. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) plugin.touched();
+        return super.dispatchTouchEvent(e);
     }
 
     @Override

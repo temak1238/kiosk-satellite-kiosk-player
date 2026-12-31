@@ -42,6 +42,8 @@ final class Item {
     /** Where Plex says the user stopped watching. */
     long resumeMs;
     boolean watched;
+    /** Where the closing credits begin, 0 when Plex does not know. */
+    long creditsMs;
     int childCount;
 
     long partId;
@@ -124,6 +126,12 @@ final class Item {
             it.seasonKey = m.optString("parentRatingKey");
             it.season = m.optInt("parentIndex");
             it.poster = m.optString("grandparentThumb", it.thumb);
+        }
+        JSONArray markers = m.optJSONArray("Marker");
+        for (int i = 0; markers != null && i < markers.length(); i++) {
+            JSONObject k = markers.optJSONObject(i);
+            // The last one counts. Earlier ones belong to scenes after the credits.
+            if (k != null && "credits".equals(k.optString("type"))) it.creditsMs = Math.max(it.creditsMs, k.optLong("startTimeOffset"));
         }
         JSONObject media = first(m.optJSONArray("Media"));
         JSONObject part = media == null ? null : first(media.optJSONArray("Part"));

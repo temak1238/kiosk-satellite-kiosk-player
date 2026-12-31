@@ -36,6 +36,7 @@ public final class PlexTest {
             google();
             library();
             tracks();
+            following();
             conversion();
             playlists();
             timeline();
@@ -293,6 +294,19 @@ public final class PlexTest {
         same("/library/parts/1?allParts=1&subtitleStreamID=0", requests.get(0));
     }
 
+    private static void following() throws Exception {
+        PlexServer s = new PlexServer(url, "SERVER", "client");
+        Item one = s.details("e11");
+        same(900_000L, one.creditsMs);
+        Item two = s.following(one);
+        same("e12", two.key);
+        Item three = s.following(two);
+        same("e21", three.key);
+        check(three.playable(), "comes with its file");
+        check(s.following(three) == null, "nothing after the last one");
+        check(s.following(s.details("e01")) == null, "specials lead nowhere");
+    }
+
     private static void conversion() throws Exception {
         PlexServer s = new PlexServer(url, "SERVER", "client");
         Item item = s.details("7");
@@ -416,6 +430,14 @@ public final class PlexTest {
         same(Arrays.asList("pause"), done);
     }
 
+    private static String episode(String key) {
+        String season = key.substring(1, 2);
+        return "{'ratingKey':'" + key + "','type':'episode','title':'T','grandparentRatingKey':'show','parentRatingKey':'s" + season
+            + "','parentIndex':" + season + ",'index':" + key.substring(2) + ",'Marker':[{'type':'intro','startTimeOffset':5},"
+            + "{'type':'credits','startTimeOffset':800000},{'type':'credits','startTimeOffset':900000}],"
+            + "'Media':[{'Part':[{'id':3,'key':'/f'}]}]}";
+    }
+
     private static int googlePolls;
 
     private static String[] google(String path, String query, String form, String bearer) {
@@ -516,6 +538,16 @@ public final class PlexTest {
             body = "{'MediaContainer':{'Metadata':[" + film + "]}}";
         } else if (path.equals("/library/metadata/20")) {
             body = "{'MediaContainer':{'Metadata':[{'ratingKey':'20','OnDeck':{'Metadata':{'ratingKey':'8'}}}]}}";
+        } else if (path.equals("/library/metadata/show/children")) {
+            // Not in order, and with a season that has no files yet.
+            body = "{'MediaContainer':{'Metadata':[{'ratingKey':'s0','type':'season','index':0},{'ratingKey':'s2','type':'season','index':2},"
+                + "{'ratingKey':'s1','type':'season','index':1},{'ratingKey':'s3','type':'season','index':3}]}}";
+        } else if (path.matches("/library/metadata/s[0-3]/children")) {
+            String season = path.substring(19, 20);
+            body = "{'MediaContainer':{'Metadata':[" + ("0".equals(season) ? episode("e01") : "1".equals(season)
+                ? episode("e11") + "," + episode("e12") : "2".equals(season) ? episode("e21") : "") + "]}}";
+        } else if (path.matches("/library/metadata/e[0-9]{2}")) {
+            body = "{'MediaContainer':{'Metadata':[" + episode(path.substring(18)) + "]}}";
         } else if (path.equals("/library/metadata/21")) {
             body = "{'MediaContainer':{'Metadata':[{'ratingKey':'21'}]}}";
         } else if (path.endsWith("/decision")) {

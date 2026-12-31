@@ -158,13 +158,30 @@ final class PlexServer {
 
     /** Everything about one title, its tracks included. */
     Item details(String key) throws IOException {
-        Item it = Item.parse(Item.first(container("/library/metadata/" + key).optJSONArray("Metadata")));
+        Item it = Item.parse(Item.first(container("/library/metadata/" + key + "?includeMarkers=1").optJSONArray("Metadata")));
         if (it == null) throw new IOException("Title not found");
         return it;
     }
 
     List<Item> children(String key) throws IOException {
         return items(container("/library/metadata/" + key + "/children").optJSONArray("Metadata"));
+    }
+
+    /** The episode after this one, across seasons, or null after the last one. Specials lead nowhere. */
+    Item following(Item episode) throws IOException {
+        boolean found = false;
+        for (Item e : children(episode.seasonKey)) {
+            if (found && e.playable()) return details(e.key);
+            found |= e.key.equals(episode.key);
+        }
+        if (!found || episode.season == 0) return null;
+        Item next = null;
+        for (Item s : children(episode.showKey)) {
+            if (s.index > episode.season && (next == null || s.index < next.index)) next = s;
+        }
+        if (next == null) return null;
+        for (Item e : children(next.key)) if (e.playable()) return details(e.key);
+        return null;
     }
 
     /** The episode Plex would go on with, or null when it names none. */

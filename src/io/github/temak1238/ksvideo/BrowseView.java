@@ -124,6 +124,7 @@ final class BrowseView extends FrameLayout {
         if (shown == null) return;
         // Behind the last progress report, so Plex already knows it. A finished episode makes room for the next one.
         plugin.inOrder(() -> plugin.ui(() -> {
+            // Other shows can only be played from their own page, so this is always the page of the last episode.
             if (detail == shown) shown.reload(item.episode() && item.resumeMs > 0 ? item.key : null);
         }));
     }

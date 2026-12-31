@@ -402,9 +402,38 @@ public final class VideoPlugin implements KioskPlugin {
     /** @param item with its tracks, as {@link PlexServer#details} returns it */
     void play(Context context, Item item, long fromMs) {
         if (!mayStart()) return;
-        Playback p = new Playback(this, context, item);
+        touched();
+        Playback p = new Playback(this, context, item, viewer);
         show(p);
         p.load(fromMs);
+    }
+
+    /** Episodes that started by themselves since somebody last touched the player. */
+    private int inARow;
+
+    void touched() {
+        inARow = 0;
+    }
+
+    boolean mayGoOn() {
+        Object after = settings.get("askAfter");
+        return inARow < (after instanceof Number ? ((Number) after).intValue() : 3);
+    }
+
+    void playNext(Playback p, boolean byHand) {
+        if (playback != p || p.next == null) return;
+        // The kiosk user may have changed meanwhile. The show goes on for whoever started it.
+        if (!allowed(p.viewer)) {
+            stopPlayback();
+            return;
+        }
+        inARow = byHand ? 0 : inARow + 1;
+        Item next = p.next;
+        p.release();
+        Playback follow = new Playback(this, p.context, next, p.viewer);
+        follow.plan.quality = p.plan.quality;
+        show(follow);
+        follow.load(next.watched ? 0 : next.resumeMs);
     }
 
     void play(YouTube.Video video) {

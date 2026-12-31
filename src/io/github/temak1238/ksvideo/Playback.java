@@ -54,6 +54,7 @@ final class Playback implements Running {
     private static final long TICK_MS = 1000;
     private static final long AWAKE_MS = 20_000;
     private static final long PING_MS = 30_000;
+    private static final long COUNTDOWN_MS = 10_000;
     private static final long TIMELINE_MS = 10_000;
     private static final float DUCKED = 0.15f;
     /** Dropped pictures within ten seconds that show the device cannot keep up. */
@@ -67,12 +68,18 @@ final class Playback implements Running {
     final Plan plan = new Plan();
     /** Shown over the picture when set. */
     String problem = "";
+    /** The next episode, once it is known. */
+    Item next;
+    /** The episode is over and the next one is offered. */
+    boolean ended;
+    /** Nobody touched the player for some episodes, so the next one waits for a tap. */
+    boolean asking;
     boolean failed;
     float aspect;
 
     private final VideoPlugin plugin;
     /** From a view. The one from host.applicationContext() refuses the display questions the player asks. */
-    private final Context context;
+    final Context context;
     private final Recovery recovery = new Recovery();
     private Listener listener;
     private TextureView surface;
@@ -89,6 +96,8 @@ final class Playback implements Running {
     private boolean tracksChosen;
     private boolean waitingForPlay;
     private long resumeAt;
+    private boolean nextAsked;
+    private long nextAt;
     private long lastAwake;
     private long lastPing;
     private long lastTimeline;
@@ -96,10 +105,10 @@ final class Playback implements Running {
     private int dropped;
     private String published = "";
 
-    Playback(VideoPlugin plugin, Context context, Item item) {
+    Playback(VideoPlugin plugin, Context context, Item item, Viewer viewer) {
         this.plugin = plugin;
         this.context = context;
-        viewer = plugin.viewer;
+        this.viewer = viewer;
         this.item = item;
         Item.Stream audio = item.selected(Item.AUDIO);
         plan.badAudio = audio != null && REFUSED_AUDIO.contains(audio.codec);
@@ -142,7 +151,7 @@ final class Playback implements Running {
 
     /** True while there is no moving picture although there should be one. */
     boolean busy() {
-        return !failed && (loading || player == null || wantPlay && player.getPlaybackState() != Player.STATE_READY);
+        return !failed && !ended && (loading || player == null || wantPlay && player.getPlaybackState() != Player.STATE_READY);
     }
 
     long position() {
@@ -157,6 +166,11 @@ final class Playback implements Running {
 
     @Override
     public void toggle() {
+        if (ended) {
+            if (asking) plugin.playNext(this, true);
+            else setPlaying(false);
+            return;
+        }
         if (failed) {
             failed = false;
             wantPlay = true;
@@ -174,6 +188,12 @@ final class Playback implements Running {
     private void setPlaying(boolean play) {
         if (wantPlay == play) return;
         wantPlay = play;
+        if (ended) {
+            // Between two episodes a pause only stops the countdown.
+            asking = true;
+            changed();
+            return;
+        }
         if (player != null) player.setPlayWhenReady(play);
         if (play && waitingForPlay) {
             waitingForPlay = false;
@@ -187,7 +207,7 @@ final class Playback implements Running {
     void seek(long to) {
         long end = duration();
         long at = Math.max(0, end > 0 ? Math.min(to, Math.max(0, end - 1000)) : to);
-        if (failed) return;
+        if (failed || ended) return;
         if (loading || player == null || player.getPlaybackState() == Player.STATE_IDLE) {
             // The stream that is on its way starts at the old place, so ask for a new one.
             if (!waitingForPlay) load(at);
@@ -328,10 +348,13 @@ final class Playback implements Running {
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
                 plugin.guard(() -> {
-                    if (state == Player.STATE_READY) everReady = true;
+                    if (state == Player.STATE_READY) {
+                        everReady = true;
+                        findNext();
+                    }
                     if (state == Player.STATE_ENDED && !released) {
                         plugin.ui(() -> {
-                            if (plugin.isPlaying(Playback.this)) plugin.stopPlayback();
+                            if (plugin.isPlaying(Playback.this) && !ended) finished();
                         });
                     }
                     changed();
@@ -365,6 +388,40 @@ final class Playback implements Running {
         });
         if (surface != null) player.setVideoTextureView(surface);
         plugin.later(tick, TICK_MS);
+    }
+
+    // The next episode
+
+    private void findNext() {
+        if (nextAsked || !item.episode()) return;
+        nextAsked = true;
+        plugin.fetch(viewer, s -> s.following(item), (found, error) -> {
+            if (released) return;
+            next = found;
+            changed();
+        });
+    }
+
+    /** True during the closing credits, when the next episode can already start. */
+    boolean credits() {
+        return !ended && next != null && item.creditsMs > 0 && position() >= item.creditsMs;
+    }
+
+    private void finished() {
+        if (next == null || !plugin.flag("autoplayNext") || !plugin.allowed(viewer)) {
+            plugin.stopPlayback();
+            return;
+        }
+        timeline("stopped");
+        ended = true;
+        asking = !plugin.mayGoOn();
+        if (asking) wantPlay = false;
+        nextAt = SystemClock.elapsedRealtime() + COUNTDOWN_MS;
+        changed();
+    }
+
+    int secondsToNext() {
+        return (int) Math.max(0, (nextAt - SystemClock.elapsedRealtime() + 999) / 1000);
     }
 
     // What the device can play
@@ -519,6 +576,15 @@ final class Playback implements Running {
         @Override public void run() {
             if (released) return;
             long now = SystemClock.elapsedRealtime();
+            if (ended) {
+                if (!asking && now >= nextAt) {
+                    plugin.playNext(Playback.this, false);
+                    return;
+                }
+                changed();
+                plugin.later(this, TICK_MS);
+                return;
+            }
             boolean moving = player.isPlaying();
             recovery.tick(moving, now);
             if (moving && now - lastAwake >= AWAKE_MS) {
@@ -544,7 +610,7 @@ final class Playback implements Running {
     };
 
     private void timeline(String forced) {
-        if (player == null || server == null || !everReady) return;
+        if (player == null || server == null || !everReady || ended) return;
         lastTimeline = SystemClock.elapsedRealtime();
         String state = forced != null ? forced : !wantPlay ? "paused" : busy() ? "buffering" : "playing";
         long at = player.getPlaybackState() == Player.STATE_ENDED ? duration() : position();
