@@ -1,6 +1,6 @@
 # Konzept: Video Player für Kiosk Satellite
 
-Stand: 2026-12-31, Konzeptphase, noch kein Code.
+Stand: 2026-12-31, Stufe 0: Test-Plugin 0.0.1 gebaut, Test am Gerät steht aus.
 
 ## Ziel
 
@@ -20,7 +20,7 @@ Filme und Serien direkt am Kiosk aussuchen und abspielen. Plex ist die erste Que
 ## Rahmen durch Kiosk Satellite
 
 - Plugin in Java, eigene Vollbildansichten über `view`, erreichbar per `ks://view/<Plugin>/<Ansicht>`.
-- Paket, entpackter Inhalt und DEX jeweils höchstens 4 MB. Media3 muss daher verkleinert und in eigene Paketnamen verschoben werden (Vorbild: Frigate NVR Explorer, rund 1,1 MB).
+- Paket, entpackter Inhalt und DEX jeweils höchstens 4 MB. Media3 muss daher verkleinert und in eigene Paketnamen verschoben werden.
 - Mindestversion: 2026.12.29 (Plugin-Ansichten).
 - Anwendungscode von Kiosk Satellite darf nicht übernommen werden, nur das SDK (Apache-2.0).
 
@@ -87,6 +87,18 @@ Eine Quelle meldet, was sie kann (Bibliothek, Suche, Weiterschauen, Fortschritt)
 3. **0.3 Jellyfin.**
 4. **0.4 YouTube.**
 5. **Danach:** Aufnahme bei den Community-Plugins, Smart Clock.
+
+## Stufe 0: Testablauf
+
+Das Test-Plugin hat die eigene ID `video-player-test`, damit die endgültige ID frei bleibt. Es ändert den Fortschritt in Plex nicht.
+
+1. Anmelden, Film auswählen, **Original direkt** abspielen: Bild, Ton, Vor- und Zurückspringen.
+2. Denselben Film **umgewandelt** abspielen (720p). Das Plugin probiert drei Arten der Anfrage und notiert, welche klappt.
+3. Länger laufen lassen als die Wartezeit des Bildschirmschoners. Danach mit ausgeschalteter Einstellung „Hold off the screensaver“ wiederholen.
+4. Bei laufendem Ton das Wakeword sagen, leise und normal laut.
+5. Reiter **Bericht** als Screenshot sichern: Startzeit, Decoder, ausgelassene Bilder, Aussetzer, Fehler.
+
+Erstes Ergebnis: Media3 1.5.1 mit HLS braucht verkleinert rund 0,5 MB im Paket (erlaubt sind 4 MB). R8 benennt die Klassen dabei in eigene Paketnamen um, ein eigenes Werkzeug dafür ist nicht nötig.
 
 ## Offen
 

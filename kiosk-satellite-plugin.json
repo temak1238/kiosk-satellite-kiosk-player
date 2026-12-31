@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "video-player-test",
+  "name": "Video Player (Test)",
+  "version": "0.0.1",
+  "minAndroidSdk": 24,
+  "minAppVersion": "2026.12.29",
+  "entryClass": "io.github.temak1238.ksvideo.VideoTestPlugin",
+  "description": "Feasibility test: plays one Plex title directly and converted by the server, and writes a report. Not affiliated with Plex, Inc.",
+  "author": "temak1238",
+  "license": "Apache-2.0",
+  "capabilities": ["view", "host.read", "host.control"],
+  "views": [
+    {
+      "key": "player",
+      "title": "Video Test",
+      "icon": "mdi:movie-open-play",
+      "layout": "full_bleed",
+      "quickControls": true,
+      "tabs": [
+        { "id": "library", "label": "Library", "icon": "mdi:movie-open-play" },
+        { "id": "report", "label": "Report", "icon": "mdi:text-box-outline" }
+      ]
+    }
+  ],
+  "settings": [
+    { "key": "keepAwake", "type": "boolean", "title": "Hold off the screensaver", "default": true, "group": "Playback",
+      "description": "Reports activity to Kiosk Satellite while a video plays. Turn it off to see what happens without it." },
+    { "key": "duck", "type": "boolean", "title": "Lower the volume for the assistant", "default": true, "group": "Playback",
+      "description": "Lowers the video while the voice assistant listens or answers." },
+    { "key": "serverUrl", "type": "string", "title": "Server address", "default": "", "group": "Plex server",
+      "description": "Found automatically when you sign in. Or enter it before signing in, for example http://192.0.2.10:32400." },
+    { "key": "token", "type": "secret", "title": "Plex token", "default": "", "group": "Plex server",
+      "description": "Filled in when you sign in. Clear it to sign out on this kiosk." },
+    { "key": "machineId", "type": "string", "title": "Server ID", "default": "", "group": "Plex server",
+      "description": "Filled in when you sign in. The token is only sent to this server." },
+    { "key": "clientId", "type": "string", "title": "Device ID", "default": "", "group": "Plex server",
+      "description": "Filled in automatically. Identifies this kiosk under Authorized Devices in Plex." }
+  ]
+}

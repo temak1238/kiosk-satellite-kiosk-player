@@ -1,0 +1,10 @@
+Video Player for Kiosk Satellite
+Copyright 2026 temak1238
+Licensed under the Apache License, Version 2.0.
+
+The files in sdk/ come from the Kiosk Satellite plugin SDK
+(https://github.com/jxlarrea/kiosk-satellite-plugins), Apache License 2.0.
+
+The package contains reduced and renamed parts of:
+- AndroidX Media3 / ExoPlayer and AndroidX libraries, Apache License 2.0
+- Google Guava, Apache License 2.0
