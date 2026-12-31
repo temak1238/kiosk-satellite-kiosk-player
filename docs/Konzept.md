@@ -1,6 +1,6 @@
 # Konzept: Video Player für Kiosk Satellite
 
-Stand: 2026-12-31, Stufe 0 fast fertig: Abspielen am Tablet funktioniert, offen sind echte Bildumwandlung, DTS und Wakeword.
+Stand: 2026-12-31, Stufe 0 bestanden (Android-Tablet), als Nächstes Entwurf der Oberfläche für 0.1.
 
 ## Ziel
 
@@ -126,10 +126,12 @@ Erstes Ergebnis: Media3 1.5.1 mit HLS braucht verkleinert rund 0,5 MB im Paket (
 - **0.0.1, Android-Tablet, Original direkt** (720p, H.264, AC3 in MKV): erstes Bild nach 1,6 s, keine ausgelassenen Bilder, Ton über den Dolby-Decoder des Geräts, kein Bildschirmschoner.
 - Nach 11 Minuten Abbruch mit HTTP 503 vom Plex-Server, ohne Springen oder Pause davor. Vermutung: Plex beendet nach rund 10 Minuten eine Wiedergabe, zu der keine Rückmeldung (`/:/timeline`) kommt. Prüfung mit 0.0.2, Gegenprobe über die Einstellung „Report playback to Plex“.
 - **0.0.2, gleiches Tablet, Original direkt mit Rückmeldung:** knapp 13 Minuten am Stück, kein Neuverbinden, erstes Bild nach 0,7 s. Das stützt die Vermutung, eine Gegenprobe ohne Rückmeldung fehlt.
-- **Umwandlung:** Plex nimmt gleich die erste Anfrageart (`android`) an, erstes Bild nach 1,8 s. Die Quelle lag aber schon unter der gewählten Grenze, deshalb hat Plex das Bild kopiert und nur den Ton nach AAC umgewandelt. Eine echte Umwandlung des Bildes ist noch nicht getestet.
+- **Umwandlung:** Plex nimmt gleich die erste Anfrageart (`android`) an, erstes Bild nach 1,8 s. Die Quelle lag aber schon unter der gewählten Grenze, deshalb hat Plex das Bild kopiert und nur den Ton nach AAC umgewandelt. Echte Umwandlung des Bildes (1080p mit 10,4 Mbit/s auf 480p) geht auch, samt weitem Vorspringen. Das erste Bild kommt dann erst nach 9,7 s, die Oberfläche braucht dafür eine Ladeanzeige.
 - **Pause:** Der Bildschirmschoner startet (gewollt), danach geht es ohne Fehler weiter.
 - **HEVC 1080p** läuft über den Hardware-Decoder (kurzer Test).
-- **DTS ist noch offen:** Die Datei hatte neben DTS eine AC3-Tonspur, und der Player hat von sich aus diese genommen. Folge für 0.1: Eine Tonspur darf nicht stillschweigend gewechselt werden, sonst läuft der Film womöglich in der falschen Sprache. Gibt es die gewünschte Sprache nur in einem Format, das das Gerät nicht kann, wandelt der Server den Ton um und kopiert das Bild.
+- **DTS kann das Tablet nicht:** Ein Film nur mit DTS läuft direkt ohne Ton, das Plugin erkennt das vorher. Hat die Datei daneben eine AC3-Tonspur, nimmt der Player von sich aus diese. Folge für 0.1: Eine Tonspur darf nicht stillschweigend gewechselt werden, sonst läuft der Film womöglich in der falschen Sprache. Gibt es die gewünschte Sprache nur in einem Format, das das Gerät nicht kann, wandelt der Server den Ton um und kopiert das Bild.
+- **Geräteangaben sind nur ein Hinweis:** Bei demselben Film meldete das Tablet das HEVC-Bild als nicht unterstützt, spielte es aber über die Hardware ohne ausgelassene Bilder (kurzer Test). Die automatische Wahl soll beim Bild erst direkt versuchen und bei Fehlern oder vielen ausgelassenen Bildern umwandeln, beim Ton dagegen der Angabe glauben.
+- **Wakeword** wird bei laufendem Film erkannt (ein Versuch), der Film läuft leise weiter, solange der Assistent zuhört und antwortet.
 - Unabhängig von der Ursache muss der Player nach Serverfehlern an derselben Stelle neu verbinden.
 
 ## Offen
