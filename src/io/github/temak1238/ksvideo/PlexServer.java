@@ -93,8 +93,7 @@ final class PlexServer {
 
     List<Shelf> home() throws IOException {
         List<Shelf> out = new ArrayList<>();
-        List<Item> deck = items(container("/library/onDeck?X-Plex-Container-Start=0&X-Plex-Container-Size=20")
-            .optJSONArray("Metadata"));
+        List<Item> deck = continueWatching();
         if (!deck.isEmpty()) out.add(new Shelf(T.s("Weiterschauen", "Continue watching"), true, deck));
         for (Section s : sections()) {
             if (out.size() >= 9) break;
@@ -102,6 +101,22 @@ final class PlexServer {
             if (!fresh.isEmpty()) out.add(new Shelf(T.s("Neu in ", "New in ") + s.title, false, fresh));
         }
         return out;
+    }
+
+    /**
+     * The list the Plex apps show. The older "On Deck" list also holds titles the user removed from
+     * "Continue watching", so it only steps in on servers that do not know the new one.
+     */
+    private List<Item> continueWatching() throws IOException {
+        String range = "?X-Plex-Container-Start=0&X-Plex-Container-Size=20";
+        JSONObject list;
+        try {
+            list = container("/hubs/continueWatching/items" + range);
+        } catch (PlexHttp.StatusException e) {
+            if (e.code != 400 && e.code != 404) throw e;
+            list = container("/library/onDeck" + range);
+        }
+        return items(list.optJSONArray("Metadata"));
     }
 
     private List<Item> recent(Section s) throws IOException {

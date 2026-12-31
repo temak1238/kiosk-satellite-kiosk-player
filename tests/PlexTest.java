@@ -73,6 +73,11 @@ public final class PlexTest {
     private static void library() throws Exception {
         PlexServer s = new PlexServer(url, "SERVER", "client");
         List<PlexServer.Shelf> home = s.home();
+        same("9", home.get(0).items.get(0).key);
+        check(requests.stream().noneMatch(r -> r.contains("onDeck")), "removed titles stay away");
+        oldServer = true;
+        home = s.home();
+        oldServer = false;
         same(3, home.size());
         check(home.get(0).resume && !home.get(1).resume, "only the first shelf continues");
         Item ep = home.get(0).items.get(0);
@@ -191,6 +196,8 @@ public final class PlexTest {
     }
 
     private static int polls;
+    /** Answers like a server that only knows the "On Deck" list. */
+    private static volatile boolean oldServer;
 
     private static void answer(HttpExchange x) throws IOException {
         String path = x.getRequestURI().getPath();
@@ -217,6 +224,9 @@ public final class PlexTest {
         else if (!"SERVER".equals(token)) {
             code = 401;
             body = "";
+        } else if (path.equals("/hubs/continueWatching/items")) {
+            code = oldServer ? 404 : 200;
+            body = oldServer ? "" : "{'MediaContainer':{'Metadata':[{'ratingKey':'9','type':'movie','title':'Kept'}]}}";
         } else if (path.equals("/library/onDeck")) {
             body = "{'MediaContainer':{'Metadata':[{'ratingKey':'8','type':'episode','title':'Pilot',"
                 + "'grandparentRatingKey':'20','grandparentThumb':'/show-thumb','grandparentTitle':'Show','parentIndex':1,'index':2,'Media':[{'Part':[{'key':'/p'}]}]}]}}";

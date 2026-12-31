@@ -16,7 +16,7 @@ Filme und Serien direkt am Kiosk aussuchen und abspielen. Plex ist die erste Que
 | Lenovo Smart Clock | Wünschenswert, kein Muss |
 | Repo | Öffentlich, Apache-2.0, damit die Installation über die Plugin-Verwaltung geht |
 | Name | Kiosk Player, Plugin-ID `kiosk-player` (bis 0.1.1 „Video Player“, ab dem ersten Release fest) |
-| Weiterschauen | Öffnet zuerst die Detailseite, wie in der Plex-App |
+| Weiterschauen | Liste der Plex-Apps (`/hubs/continueWatching/items`), dort entfernte Titel bleiben weg. Öffnet zuerst die Detailseite, wie in der Plex-App |
 | Ton und Untertitel | Auswahl aus dem Plex-Konto. Eine Änderung am Kiosk wird dort gespeichert |
 | Sprache | Oberfläche Englisch und Deutsch, README Englisch |
 
