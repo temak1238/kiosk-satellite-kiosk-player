@@ -2,9 +2,8 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
-  release:
-    types: [published]
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,8 +35,9 @@ jobs:
           name: plugin
           path: dist/
           if-no-files-found: error
-  # Kiosk Satellite only installs release files that GitHub Actions uploaded itself.
-  attach:
+  # Kiosk Satellite only installs release files that GitHub Actions uploaded itself. The release waits as a draft
+  # with its notes until the files are there, so nobody ever sees it without them.
+  publish:
     if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-24.04
@@ -50,4 +50,7 @@ jobs:
           path: dist
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
