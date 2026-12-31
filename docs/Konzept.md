@@ -69,6 +69,27 @@ Eine Quelle meldet, was sie kann (Bibliothek, Suche, Weiterschauen, Fortschritt)
 - Suche braucht einen eigenen API-Schlüssel des Benutzers. Einfacher Einstieg: Links aus Home Assistant und feste Wiedergabelisten.
 - Nutzungsbedingungen vor der Umsetzung im Original prüfen.
 
+## Home Assistant und Kindersicherung
+
+Plugins können über die Fähigkeit `entities` eigene Entitäten veröffentlichen. Kiosk Satellite gibt sie über seine ESPHome-Schnittstelle an Home Assistant weiter, eine eigene Integration ist nicht nötig. Voraussetzung: ESPHome und native Entitäten sind am Kiosk eingeschaltet.
+
+| Entität | Art | Zweck |
+|---|---|---|
+| Video erlaubt | Schalter | Kindersicherung: sperrt das Abspielen, per Automation schaltbar |
+| Wiedergabe | Textsensor | bereit, lädt, läuft, Pause, gesperrt |
+| Titel | Textsensor | Was gerade läuft (abschaltbar, landet sonst im Verlauf von Home Assistant) |
+| Pause, Stopp | Aktionen | Als ESPHome-Knöpfe freigebbar |
+
+Verhalten der Sperre:
+
+- **Aus** beendet einen laufenden Film und zeigt statt der Mediathek einen Sperrbildschirm. Auch Links und Befehle aus Home Assistant starten dann nichts.
+- Der Zustand wird am Gerät gespeichert. Nach einem Neustart oder ohne Verbindung zu Home Assistant gilt der letzte Stand, eine Sperre löst sich also nicht von selbst.
+- Entsperrt wird nur über Home Assistant oder die Einstellungen, nicht über den Sperrbildschirm.
+- Zeitfenster und Tageslimit bleiben Automationen in Home Assistant, das Plugin bekommt keinen eigenen Zeitplan.
+- Vorwarnung vor dem Sperren (z. B. 5 Minuten): erst nach Erfahrung mit der einfachen Sperre entscheiden.
+
+Grenzen: Der Schalter sperrt nur dieses Plugin, nicht andere Apps oder den Browser am Kiosk. Wer an die Einstellungen kommt, kann ihn umgehen, deshalb gehören Kioskmodus und Rollen dazu (Rechte für Plugin-Ansichten je Rolle gibt es in Kiosk Satellite schon). Welche Filme ein Kind sieht, regelt am besten ein eigener verwalteter Plex-Benutzer mit Altersgrenze.
+
 ## Risiken
 
 | Risiko | Umgang |
@@ -83,7 +104,7 @@ Eine Quelle meldet, was sie kann (Bibliothek, Suche, Weiterschauen, Fortschritt)
 
 0. **Machbarkeit:** Ein Plex-Film direkt und umgewandelt, Paketgröße, Bildschirmschoner, Wakeword. Test auf einem vorhandenen Tablet.
 1. **0.1 Plex:** Anmeldung, Weiterschauen, Bibliotheken, Details, Suche, Player, Fortschritt.
-2. **0.2 Steuerung:** Befehle und Status für Home Assistant, nächste Folge automatisch.
+2. **0.2 Steuerung:** Kindersicherung (Schalter „Video erlaubt“), Status und Befehle für Home Assistant, nächste Folge automatisch.
 3. **0.3 Jellyfin.**
 4. **0.4 YouTube.**
 5. **Danach:** Aufnahme bei den Community-Plugins, Smart Clock.
