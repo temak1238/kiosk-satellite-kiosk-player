@@ -28,6 +28,8 @@ final class Viewer {
     final Kind kind;
     /** Plex Home user ID, only for {@link Kind#USER}. */
     final String plexUser;
+    /** The person entity of an adult, whose Google account counts. Empty for everyone the lock applies to. */
+    final String adult;
     /** Whether the parental lock counts for this person. */
     final boolean locks;
     /** Access to the server as this Plex user. Null until it was fetched, never saved. */
@@ -36,6 +38,11 @@ final class Viewer {
     volatile String name;
 
     private Viewer(Kind kind, String plexUser, boolean locks) {
+        this(kind, plexUser, locks, "");
+    }
+
+    private Viewer(Kind kind, String plexUser, boolean locks, String adult) {
+        this.adult = adult;
         this.kind = kind;
         this.plexUser = plexUser;
         this.locks = locks;
@@ -61,14 +68,20 @@ final class Viewer {
             Map<?, ?> row = (Map<?, ?>) o;
             String plex = text(row.get("plexUser"));
             if (person.isEmpty() || plex.isEmpty() || !person.equals(text(row.get("person")))) continue;
-            return new Viewer(Kind.USER, plex, !Boolean.FALSE.equals(row.get("locks")));
+            boolean locks = !Boolean.FALSE.equals(row.get("locks"));
+            return new Viewer(Kind.USER, plex, locks, locks ? "" : person);
         }
         // Never the main account: a child could reach it through any profile nobody thought of.
         return new Viewer(Kind.NOBODY, "", true);
     }
 
+    /** Whose Google account this viewer uses, or null for children and guests, who get none. */
+    String googleAccount() {
+        return kind == Kind.ACCOUNT ? "everyone" : kind == Kind.USER && !locks ? adult : null;
+    }
+
     boolean same(Viewer other) {
-        return kind == other.kind && plexUser.equals(other.plexUser) && locks == other.locks;
+        return adult.equals(other.adult) && kind == other.kind && plexUser.equals(other.plexUser) && locks == other.locks;
     }
 
     private static String text(Object v) {

@@ -37,12 +37,13 @@ Give the profiles of adults a PIN in Kiosk Satellite or in Plex. Otherwise a chi
 
 ## YouTube channels and playlists
 
-Add the channels and playlists you want under **YouTube** in the settings. A YouTube tab then shows their latest videos. It needs no Google account and no API key, and works without Plex too.
+Add the channels and playlists you want under **YouTube** in the settings. A YouTube tab then shows their latest videos. It needs no Google account, no API key, and works without Plex too.
 
-- **Channel:** open it in YouTube, choose **more > Share channel > Copy channel ID**. A link with `@name` is not enough
+- **Channel:** open it in YouTube, choose **more > Share channel > Copy channel ID**. A link with `@name` works once somebody signed in with Google
 - **Playlist:** paste the link of a public or unlisted playlist
-- There is no search, and links inside the player lead nowhere, so the kiosk stays with your selection. A video closes when it ends
+- Without a Google sign-in there is no search. Links inside the player lead nowhere, so the kiosk stays with your selection. A video closes when it ends
 - **Adults only** hides a row from guests and from everyone the parental lock applies to
+- **Adults can sign in with Google** to see their subscriptions, playlists and liked videos and to search. Children and guests never get this. It needs your own free Google project: [how to set it up](docs/google-sign-in.md)
 - YouTube only names the latest 15 videos of a channel or playlist. Shorts are hidden unless you want them
 
 Videos play in YouTube's own embedded player, with its ads, in the privacy-enhanced mode. Channels can forbid that for single videos. By using this part you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms) and the [Google Privacy Policy](https://policies.google.com/privacy). The plugin does not look up whether YouTube marks a video as made for kids.

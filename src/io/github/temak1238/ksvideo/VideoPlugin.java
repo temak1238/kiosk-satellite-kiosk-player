@@ -5,6 +5,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -48,7 +49,8 @@ public final class VideoPlugin implements KioskPlugin {
     // Main thread only.
     BrowseView view;
     private Running playback;
-    private final YouTube youtube = new YouTube();
+    private YouTube youtube;
+    private Google google;
 
     @Override
     public void start(PluginHost host, Map<String, Object> settings) {
@@ -57,6 +59,15 @@ public final class VideoPlugin implements KioskPlugin {
         io = Executors.newCachedThreadPool();
         reports = Executors.newSingleThreadExecutor();
         images = new Images(this);
+        File accounts = null;
+        try {
+            accounts = new File(host.dataDirectory(), "google.json");
+        } catch (RuntimeException | LinkageError e) {
+            log("No plugin storage, Google sign-ins last until the next start");
+        }
+        google = new Google("https://oauth2.googleapis.com", "https://www.googleapis.com", accounts);
+        google.client(text("googleClientId"), text("googleClientSecret"));
+        youtube = new YouTube(google);
         if (text("clientId").isEmpty()) save(Collections.singletonMap("clientId", UUID.randomUUID().toString()));
         for (String e : new String[] {"screensaver.state", "screen.state", "voice.state", "user.state"}) host.subscribe(e);
         viewer = Viewer.of(settings.get("people"), text("guestUser"), null);
@@ -72,7 +83,7 @@ public final class VideoPlugin implements KioskPlugin {
     @Override
     public void configure(Map<String, Object> settings) {
         String account = text("serverUrl") + text("token") + text("accountToken");
-        Object channels = Arrays.asList(this.settings.get("youtube"), this.settings.get("hideShorts"));
+        Object channels = youtubeSettings(this.settings);
         Map<String, Object> next = new HashMap<>(settings);
         // The settings page never shows the lock. Only Home Assistant changes it, whatever else arrives here.
         boolean allowed = allowed();
@@ -81,7 +92,8 @@ public final class VideoPlugin implements KioskPlugin {
         if (tampered) host.updateSettings(Collections.singletonMap("videoAllowed", allowed));
         verified = false;
         boolean accountChanged = !account.equals(text("serverUrl") + text("token") + text("accountToken"))
-            || !channels.equals(Arrays.asList(next.get("youtube"), next.get("hideShorts")));
+            || !channels.equals(youtubeSettings(next));
+        google.client(text("googleClientId"), text("googleClientSecret"));
         ui(() -> updateViewer(accountChanged));
     }
 
@@ -132,6 +144,7 @@ public final class VideoPlugin implements KioskPlugin {
             });
             stopped = true;
             images.close();
+            youtube.close();
             // After the release, so the last progress report and the end of a conversion still go out.
             io.shutdown();
             reports.shutdown();
@@ -511,6 +524,113 @@ public final class VideoPlugin implements KioskPlugin {
         });
     }
 
+    private static Object youtubeSettings(Map<String, Object> s) {
+        return Arrays.asList(s.get("youtube"), s.get("hideShorts"), s.get("googleClientId"), s.get("googleClientSecret"));
+    }
+
+    /** Whether the active person may use a Google account here. Children and guests never do. */
+    boolean googleOffered() {
+        return google.configured() && viewer.googleAccount() != null;
+    }
+
+    boolean googleSignedIn() {
+        String who = viewer.googleAccount();
+        return who != null && google.signedIn(who);
+    }
+
+    String googleName() {
+        return google.name(viewer.googleAccount());
+    }
+
+    /** What the account adds to the YouTube tab. */
+    static final class Account {
+        List<YouTube.Video> fresh;
+        List<Google.Collection> channels;
+        List<Google.Collection> playlists;
+    }
+
+    interface Ask<R> {
+        R get(String account) throws IOException;
+    }
+
+    /** Asks with the Google account of the active person and answers on the main thread. */
+    <R> void google(Ask<R> work, Done<R> done) {
+        Viewer v = viewer;
+        String who = v.googleAccount();
+        if (who == null) return;
+        background(() -> {
+            R value = null;
+            String error = null;
+            try {
+                value = work.get(who);
+            } catch (IOException | RuntimeException e) {
+                error = e.getMessage() == null ? e.toString() : e.getMessage();
+                log("Google: " + error);
+            }
+            R result = value;
+            String text = error;
+            ui(() -> {
+                if (v == viewer) done.result(result, text);
+            });
+        });
+    }
+
+    void googleAccount(Done<Account> done) {
+        boolean hideShorts = flag("hideShorts");
+        google(who -> {
+            Account a = new Account();
+            a.channels = google.subscriptions(who);
+            a.playlists = google.playlists(who);
+            a.fresh = youtube.newest(a.channels, hideShorts, 40);
+            return a;
+        }, done);
+    }
+
+    void googleSearch(String text, Done<List<YouTube.Video>> done) {
+        google(who -> google.search(who, text), done);
+    }
+
+    void googlePlaylist(String id, Done<List<YouTube.Video>> done) {
+        google(who -> google.playlist(who, id), done);
+    }
+
+    void youtubeChannel(String id, Done<List<YouTube.Video>> done) {
+        boolean hideShorts = flag("hideShorts");
+        google(who -> youtube.videos(YouTube.feed(id), hideShorts), done);
+    }
+
+    void googleSignOut(Done<Boolean> done) {
+        google(who -> {
+            google.signOut(who);
+            return true;
+        }, done);
+    }
+
+    /** The whole sign-in with a code. Answers false when it was given up. */
+    void googleSignIn(Code show, Alive alive, Done<Boolean> done) {
+        google(who -> {
+            Google.Code code = google.start();
+            show.show(code.user);
+            long end = System.currentTimeMillis() + code.expiresIn * 1000;
+            while (alive.yes() && !stopped) {
+                if (System.currentTimeMillis() > end) throw new IOException(T.s("Der Code ist abgelaufen", "The code expired"));
+                try {
+                    Thread.sleep(code.interval * 1000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+                if (alive.yes() && google.poll(code, who)) return true;
+            }
+            return false;
+        }, done);
+    }
+
+    /** Whether the YouTube tab has anything to show. */
+    boolean youtubeShown() {
+        return googleOffered() || !youtubeSources().isEmpty();
+    }
+
     List<YouTube.Source> youtubeSources() {
         return YouTube.sources(settings.get("youtube"), viewer);
     }
@@ -521,6 +641,10 @@ public final class VideoPlugin implements KioskPlugin {
         List<YouTube.Source> sources = youtubeSources();
         boolean hideShorts = flag("hideShorts");
         YouTube.Shelf[] shelves = new YouTube.Shelf[sources.size()];
+        if (shelves.length == 0) {
+            done.result(Collections.emptyList(), null);
+            return;
+        }
         AtomicInteger left = new AtomicInteger(shelves.length);
         for (int i = 0; i < shelves.length; i++) {
             int at = i;

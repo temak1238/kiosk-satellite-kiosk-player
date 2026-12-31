@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
@@ -102,6 +103,7 @@ final class YouTubePlayer implements Running {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setSupportMultipleWindows(false);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, false);
         w.addJavascriptInterface(new Bridge(w), "Kiosk");
         // YouTube asks apps to name themselves with their app ID as the address of the page.
         String app = "https://" + context.getPackageName().toLowerCase(Locale.ROOT) + "/";

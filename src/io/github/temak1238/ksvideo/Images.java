@@ -44,7 +44,7 @@ final class Images {
                 if (!key.equals(view.getTag())) return;
                 try {
                     byte[] data;
-                    if (path.startsWith("https://i.ytimg.com/")) {
+                    if (YouTube.isPicture(path)) {
                         data = PlexHttp.bytes("GET", path, Collections.emptyMap(), "image/*", 15000);
                     } else {
                         PlexServer s = plugin.server(viewer);

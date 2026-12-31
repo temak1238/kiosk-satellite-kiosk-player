@@ -7,6 +7,7 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -25,6 +26,7 @@ import android.widget.TextView;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
@@ -129,7 +131,7 @@ final class BrowseView extends FrameLayout {
     // Navigation
 
     private void tab(String id) {
-        boolean youtube = !plugin.youtubeSources().isEmpty();
+        boolean youtube = plugin.youtubeShown();
         tab = "movies".equals(id) || "shows".equals(id) || youtube && "youtube".equals(id) ? id : "home";
         below.clear();
         detail = null;
@@ -155,18 +157,25 @@ final class BrowseView extends FrameLayout {
         if (canGoBack || !ready()) {
             h.clearTabs().clearActions();
             if (!canGoBack && plugin.signedIn()) userButton(h);
-            if (!canGoBack && !plugin.signedIn() && plugin.allowed(plugin.viewer) && !plugin.youtubeSources().isEmpty()) {
+            if (!canGoBack && !plugin.signedIn() && plugin.allowed(plugin.viewer) && plugin.youtubeShown()) {
                 // YouTube works without a Plex account.
                 h.addTab("home", "Plex", "mdi:plex").addTab("youtube", "YouTube", "mdi:youtube").activeTab(tab);
+                if ("youtube".equals(tab) && plugin.googleSignedIn()) searchButton(h);
             }
         } else {
             h.addTab("home", T.s("Start", "Home"), "mdi:home-outline").addTab("movies", T.s("Filme", "Movies"), "mdi:movie-outline")
                 .addTab("shows", T.s("Serien", "Shows"), "mdi:television-classic");
-            if (!plugin.youtubeSources().isEmpty()) h.addTab("youtube", "YouTube", "mdi:youtube");
-            h.activeTab(tab).addAction("search", T.s("Suche", "Search"), "mdi:magnify", false);
+            if (plugin.youtubeShown()) h.addTab("youtube", "YouTube", "mdi:youtube");
+            h.activeTab(tab);
+            if (!"youtube".equals(tab) || plugin.googleSignedIn()) searchButton(h);
+            else h.clearActions();
             userButton(h);
         }
         shell.setHeader(h);
+    }
+
+    private static void searchButton(KsViewHeader h) {
+        h.addAction("search", T.s("Suche", "Search"), "mdi:magnify", false);
     }
 
     /** Shows whose library this is. Left out while everyone shares the signed-in account. */
@@ -431,30 +440,182 @@ final class BrowseView extends FrameLayout {
     private void youtube() {
         show(waiting());
         int at = screen;
-        plugin.youtube((shelves, error) -> {
+        if (!plugin.googleSignedIn()) {
+            plugin.youtube((rows, error) -> {
+                if (at == screen) youtube(rows, null, null);
+            });
+            return;
+        }
+        plugin.googleAccount((account, problem) -> {
             if (at != screen) return;
-            ScrollView scroll = new ScrollView(getContext());
-            LinearLayout c = column(scroll);
-            for (YouTube.Shelf shelf : shelves) {
-                c.addView(ui.text(shelf.title, 20, 600, "onSurface"), Ui.at(-1, -2, 0, ui.px(16)));
-                if (shelf.problem != null) {
-                    c.addView(ui.text(shelf.problem, 15, 400, "onSurfaceVariant"), Ui.at(-1, -2, 0, ui.px(8)));
-                    continue;
-                }
-                HorizontalScrollView row = new HorizontalScrollView(getContext());
-                row.setHorizontalScrollBarEnabled(false);
-                LinearLayout tiles = ui.box(false);
-                for (YouTube.Video video : shelf.videos) {
-                    Tile t = new Tile(true);
-                    t.show(video);
-                    plugin.onClick(t, () -> plugin.play(video));
-                    tiles.addView(t, Ui.at(ui.px(240), -2, tiles.getChildCount() == 0 ? 0 : ui.px(14), 0));
-                }
-                row.addView(tiles);
-                c.addView(row, Ui.at(-1, -2, 0, ui.px(10)));
-            }
-            show(scroll);
+            plugin.youtube((rows, error) -> {
+                if (at == screen) youtube(rows, account, problem);
+            });
         });
+    }
+
+    private void youtube(List<YouTube.Shelf> rows, VideoPlugin.Account account, String problem) {
+        ScrollView scroll = new ScrollView(getContext());
+        LinearLayout c = column(scroll);
+        if (problem != null) c.addView(ui.text(problem, 15, 400, "error"), Ui.at(-1, -2, 0, ui.px(12)));
+        if (plugin.googleOffered() && !plugin.googleSignedIn()) {
+            c.addView(ui.button(T.s("Mit Google anmelden", "Sign in with Google"), true, this::googleSignIn),
+                Ui.at(-2, -2, 0, ui.px(12)));
+            c.addView(ui.text(T.s("Zeigt deine Abos und Wiedergabelisten und schaltet die Suche ein.",
+                "Shows your subscriptions and playlists and turns on the search."), 14, 400, "onSurfaceVariant"), Ui.at(-1, -2, 0, ui.px(6)));
+        }
+        if (account != null) {
+            videoRow(c, T.s("Neu aus deinen Abos", "New from your subscriptions"), account.fresh);
+        }
+        for (YouTube.Shelf shelf : rows) {
+            if (shelf.problem == null) {
+                videoRow(c, shelf.title, shelf.videos);
+                continue;
+            }
+            c.addView(ui.text(shelf.title, 20, 600, "onSurface"), Ui.at(-1, -2, 0, ui.px(16)));
+            c.addView(ui.text(shelf.problem, 15, 400, "onSurfaceVariant"), Ui.at(-1, -2, 0, ui.px(8)));
+        }
+        if (account != null) {
+            collectionRow(c, T.s("Deine Wiedergabelisten", "Your playlists"), account.playlists, false);
+            collectionRow(c, T.s("Deine Kanäle", "Your channels"), account.channels, true);
+        }
+        if (plugin.googleSignedIn()) {
+            LinearLayout foot = ui.box(false);
+            foot.setGravity(Gravity.CENTER_VERTICAL);
+            foot.addView(ui.text(T.s("YouTube-Konto: ", "YouTube account: ") + plugin.googleName(), 14, 400, "onSurfaceVariant"));
+            foot.addView(ui.button(T.s("Abmelden", "Sign out"), false, () -> ui.sheet(this,
+                T.s("Von Google abmelden?", "Sign out of Google?"), Arrays.asList(T.s("Abmelden", "Sign out"),
+                    T.s("Angemeldet bleiben", "Stay signed in")), 1, i -> plugin.googleSignOut((ok, error) -> restart()))),
+                Ui.at(-2, -2, ui.px(12), 0));
+            c.addView(foot, Ui.at(-1, -2, 0, ui.px(28)));
+        }
+        show(scroll);
+    }
+
+    private LinearLayout row(LinearLayout to, String title) {
+        to.addView(ui.text(title, 20, 600, "onSurface"), Ui.at(-1, -2, 0, ui.px(16)));
+        HorizontalScrollView scroll = new HorizontalScrollView(getContext());
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout tiles = ui.box(false);
+        scroll.addView(tiles);
+        to.addView(scroll, Ui.at(-1, -2, 0, ui.px(10)));
+        return tiles;
+    }
+
+    private void videoRow(LinearLayout to, String title, List<YouTube.Video> videos) {
+        if (videos.isEmpty()) return;
+        LinearLayout tiles = row(to, title);
+        for (YouTube.Video video : videos) {
+            Tile t = new Tile(true);
+            t.show(video);
+            plugin.onClick(t, () -> plugin.play(video));
+            tiles.addView(t, Ui.at(ui.px(240), -2, tiles.getChildCount() == 0 ? 0 : ui.px(14), 0));
+        }
+    }
+
+    private void collectionRow(LinearLayout to, String title, List<Google.Collection> all, boolean channels) {
+        if (all.isEmpty()) return;
+        LinearLayout tiles = row(to, title);
+        for (Google.Collection one : all) {
+            Tile t = new Tile(true);
+            t.show(one);
+            plugin.onClick(t, () -> {
+                VideoGrid grid = new VideoGrid();
+                push(grid.page, one.title);
+                VideoPlugin.Done<List<YouTube.Video>> done = grid::set;
+                if (channels) plugin.youtubeChannel(one.id, done);
+                else plugin.googlePlaylist(one.id, done);
+            });
+            tiles.addView(t, Ui.at(ui.px(180), -2, tiles.getChildCount() == 0 ? 0 : ui.px(14), 0));
+        }
+    }
+
+    /** Videos below each other, for one channel, one playlist or a search. */
+    private final class VideoGrid extends BaseAdapter {
+        final LinearLayout page = ui.box(true);
+        final TextView info = ui.text(T.s("Lädt …", "Loading …"), 15, 400, "onSurfaceVariant");
+        private List<YouTube.Video> videos = Collections.emptyList();
+
+        VideoGrid() {
+            info.setPadding(ui.px(22), ui.px(8), ui.px(20), 0);
+            page.addView(info);
+            GridView grid = new GridView(getContext());
+            grid.setNumColumns(GridView.AUTO_FIT);
+            grid.setColumnWidth(ui.px(220));
+            grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+            grid.setHorizontalSpacing(ui.px(14));
+            grid.setVerticalSpacing(ui.px(16));
+            grid.setPadding(ui.px(20), ui.px(8), ui.px(20), ui.px(24));
+            grid.setClipToPadding(false);
+            grid.setSelector(android.R.color.transparent);
+            grid.setAdapter(this);
+            grid.setOnItemClickListener((p, v, at, id) -> plugin.guard(() -> plugin.play(videos.get(at))));
+            page.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
+        }
+
+        void set(List<YouTube.Video> all, String error) {
+            videos = all == null ? Collections.emptyList() : all;
+            info.setText(error != null ? error : videos.isEmpty() ? T.s("Keine Videos", "No videos") : "");
+            info.setVisibility(info.length() == 0 ? GONE : VISIBLE);
+            notifyDataSetChanged();
+        }
+
+        @Override public int getCount() { return videos.size(); }
+        @Override public Object getItem(int at) { return videos.get(at); }
+        @Override public long getItemId(int at) { return at; }
+
+        @Override public View getView(int at, View old, ViewGroup parent) {
+            Tile t = old instanceof Tile ? (Tile) old : new Tile(true);
+            t.show(videos.get(at));
+            return t;
+        }
+    }
+
+    private void googleSignIn() {
+        show(waiting());
+        int at = screen;
+        plugin.googleSignIn(code -> plugin.ui(() -> {
+            if (at != screen) return;
+            LinearLayout c = (LinearLayout) note("mdi:cellphone-link", code,
+                T.s("Öffne am Handy oder PC google.com/device und gib diesen Code ein.",
+                    "Open google.com/device on your phone or computer and enter this code."), T.s("Abbrechen", "Cancel"), this::restart);
+            ((TextView) c.getChildAt(1)).setTextSize(48);
+            removeAllViews();
+            addView(c, new LayoutParams(-1, -1));
+        }), () -> at == screen, (ok, error) -> {
+            if (at != screen) return;
+            if (error != null) show(failure(error, this::googleSignIn));
+            else restart();
+        });
+    }
+
+    /** Google allows 100 searches a day, so this one waits for the search key. */
+    private void youtubeSearch() {
+        if (!plugin.googleSignedIn() || !below.isEmpty()) return;
+        VideoGrid grid = new VideoGrid();
+        grid.info.setText("");
+        EditText field = searchField(T.s("YouTube durchsuchen", "Search YouTube"));
+        LinearLayout.LayoutParams lp = Ui.at(-1, -2, ui.px(20), ui.px(8));
+        lp.rightMargin = ui.px(20);
+        grid.page.addView(field, 0, lp);
+        push(grid.page, T.s("Suche", "Search"));
+        int[] round = {0};
+        field.setOnEditorActionListener((v, action, key) -> {
+            plugin.guard(() -> {
+                String text = field.getText().toString().trim();
+                // Hardware keyboards report the key twice, going down and up.
+                if (text.isEmpty() || key != null && key.getAction() != KeyEvent.ACTION_DOWN) return;
+                hideKeyboard();
+                int mine = ++round[0];
+                grid.info.setText(T.s("Sucht …", "Searching …"));
+                grid.info.setVisibility(VISIBLE);
+                plugin.googleSearch(text, (found, error) -> {
+                    if (mine == round[0] && !disposed) grid.set(found, error);
+                });
+            });
+            return true;
+        });
+        focus(field);
     }
 
     /** A picture with a title, upright for libraries and wide with progress for "Continue watching". */
@@ -493,9 +654,16 @@ final class BrowseView extends FrameLayout {
             title.setText(video.title);
             title.setSingleLine(false);
             title.setMaxLines(2);
-            detail.setText(video.channel + (video.day.isEmpty() ? "" : " · " + video.day));
+            detail.setText(video.channel + (video.day().isEmpty() ? "" : " · " + video.day()));
             bar.setVisibility(GONE);
             plugin.images.load(picture, video.picture(), 320, 180);
+        }
+
+        void show(Google.Collection one) {
+            title.setText(one.title);
+            detail.setVisibility(GONE);
+            bar.setVisibility(GONE);
+            plugin.images.load(picture, one.picture, 320, 180);
         }
 
         void show(Item item) {
@@ -628,16 +796,13 @@ final class BrowseView extends FrameLayout {
     // Search
 
     private void search() {
+        if ("youtube".equals(tab)) {
+            youtubeSearch();
+            return;
+        }
         if (!ready() || !below.isEmpty()) return;
         LinearLayout page = ui.box(true);
-        EditText field = new EditText(getContext());
-        field.setHint(T.s("Film oder Serie", "Movie or show"));
-        ui.theme.styleText(field, 18, 400, "onSurface");
-        field.setHintTextColor(ui.theme.color("onSurfaceVariant"));
-        field.setBackground(ui.theme.panel());
-        field.setPadding(ui.px(18), ui.px(12), ui.px(18), ui.px(12));
-        field.setSingleLine(true);
-        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        EditText field = searchField(T.s("Film oder Serie", "Movie or show"));
         LinearLayout.LayoutParams lp = Ui.at(-1, -2, ui.px(20), ui.px(8));
         lp.rightMargin = ui.px(20);
         page.addView(field, lp);
@@ -681,6 +846,22 @@ final class BrowseView extends FrameLayout {
             });
             return true;
         });
+        focus(field);
+    }
+
+    private EditText searchField(String hint) {
+        EditText field = new EditText(getContext());
+        field.setHint(hint);
+        ui.theme.styleText(field, 18, 400, "onSurface");
+        field.setHintTextColor(ui.theme.color("onSurfaceVariant"));
+        field.setBackground(ui.theme.panel());
+        field.setPadding(ui.px(18), ui.px(12), ui.px(18), ui.px(12));
+        field.setSingleLine(true);
+        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        return field;
+    }
+
+    private void focus(EditText field) {
         field.requestFocus();
         plugin.later(() -> {
             InputMethodManager m = keyboard();

@@ -8,6 +8,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -24,9 +28,13 @@ final class YouTube {
         String id;
         String title;
         String channel;
-        /** Day of publication as yyyy-MM-dd. */
-        String day;
+        /** Time of publication, such as 2026-12-23T20:00:01+00:00. */
+        String published = "";
         boolean isShort;
+
+        String day() {
+            return published.length() >= 10 ? published.substring(0, 10) : "";
+        }
 
         String picture() {
             return "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg";
@@ -38,6 +46,8 @@ final class YouTube {
         String name;
         /** Null when the link names no channel or playlist. */
         String feed;
+        /** The name of a link such as youtube.com/@name, which needs a lookup. */
+        String handle;
     }
 
     static final class Shelf {
@@ -58,7 +68,34 @@ final class YouTube {
     private static final Pattern PLAYLIST = Pattern.compile("^(?:PL|UU|OL|FL)[A-Za-z0-9_-]{8,62}$");
     private static final Pattern VIDEO = Pattern.compile("[A-Za-z0-9_-]{11}");
 
+    private static final Pattern HANDLE = Pattern.compile("(?:^|youtube\\.com/)@([^/?#\\s]{3,60})");
+
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
+    private final Google google;
+    /** Reads many feeds at once without flooding the kiosk's network. */
+    private final ExecutorService readers = Executors.newFixedThreadPool(8);
+
+    YouTube(Google google) {
+        this.google = google;
+    }
+
+    void close() {
+        readers.shutdownNow();
+    }
+
+    static boolean validId(String id) {
+        return VIDEO.matcher(id).matches();
+    }
+
+    /** Pictures only come from the servers YouTube uses for them. */
+    static boolean isPicture(String url) {
+        return url.matches("https://(i[0-9]*\\.ytimg\\.com|yt[0-9]*\\.(ggpht|googleusercontent)\\.com)/.*");
+    }
+
+    static String handle(String text) {
+        Matcher m = HANDLE.matcher(text.trim());
+        return m.find() ? m.group(1) : null;
+    }
 
     /** The feed for a link or an ID, or null. Handles such as @name do not name the channel ID a feed needs. */
     static String feed(String text) {
@@ -82,6 +119,7 @@ final class YouTube {
             Source s = new Source();
             s.name = String.valueOf(row.get("name")).trim();
             s.feed = feed(String.valueOf(row.get("source")));
+            if (s.feed == null) s.handle = handle(String.valueOf(row.get("source")));
             out.add(s);
         }
         return out;
@@ -101,8 +139,7 @@ final class YouTube {
                 v.title = child(e, "title");
                 Node author = e.getElementsByTagNameNS("*", "author").item(0);
                 v.channel = author == null ? "" : child((Element) author, "name");
-                String published = child(e, "published");
-                v.day = published.length() >= 10 ? published.substring(0, 10) : "";
+                v.published = child(e, "published");
                 NodeList links = e.getElementsByTagNameNS("*", "link");
                 for (int k = 0; k < links.getLength(); k++) {
                     v.isShort |= ((Element) links.item(k)).getAttribute("href").contains("/shorts/");
@@ -122,24 +159,64 @@ final class YouTube {
         return n == null || n.getTextContent() == null ? "" : n.getTextContent().trim();
     }
 
+    /** The latest videos of one feed. */
+    List<Video> videos(String feed, boolean hideShorts) throws IOException {
+        Cached c = cache.get(feed);
+        if (c == null || System.currentTimeMillis() - c.at > FRESH_MS) {
+            c = new Cached();
+            c.videos = parse(PlexHttp.text("GET", feed, Collections.emptyMap(), "application/atom+xml", 10000));
+            c.at = System.currentTimeMillis();
+            cache.put(feed, c);
+        }
+        List<Video> out = new ArrayList<>();
+        for (Video v : c.videos) if (!hideShorts || !v.isShort) out.add(v);
+        return out;
+    }
+
+    /** The newest videos of several channels, mixed. Channels that cannot be read are left out. */
+    List<Video> newest(List<Google.Collection> channels, boolean hideShorts, int most) {
+        List<Future<List<Video>>> asked = new ArrayList<>();
+        for (Google.Collection c : channels) {
+            String feed = feed(c.id);
+            if (feed != null) asked.add(readers.submit(() -> videos(feed, hideShorts)));
+        }
+        List<Video> all = new ArrayList<>();
+        for (Future<List<Video>> f : asked) {
+            try {
+                all.addAll(f.get());
+            } catch (ExecutionException e) {
+                // One unreadable channel does not matter here.
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        // All feeds use the same time zone, so the text sorts by time.
+        Collections.sort(all, (a, b) -> b.published.compareTo(a.published));
+        return all.size() > most ? new ArrayList<>(all.subList(0, most)) : all;
+    }
+
     /** Runs on a background thread. A problem with one row leaves the others alone. */
     Shelf shelf(Source s, boolean hideShorts) {
         Shelf out = new Shelf();
         out.title = s.name;
-        if (s.feed == null) {
+        String feed = s.feed;
+        if (feed == null && s.handle != null) {
+            try {
+                String id = google.channelId(s.handle);
+                if (id != null) feed = feed(id);
+            } catch (IOException e) {
+                out.problem = e.getMessage();
+                return out;
+            }
+        }
+        if (feed == null) {
             out.problem = T.s("Der Link nennt keine Kanal-ID. Du findest sie in YouTube auf der Kanalseite unter „mehr“ > „Kanal teilen“ > „Kanal-ID kopieren“.",
                 "The link has no channel ID. In YouTube, open the channel page and choose \"more\" > \"Share channel\" > \"Copy channel ID\".");
             return out;
         }
         try {
-            Cached c = cache.get(s.feed);
-            if (c == null || System.currentTimeMillis() - c.at > FRESH_MS) {
-                c = new Cached();
-                c.videos = parse(PlexHttp.text("GET", s.feed, Collections.emptyMap(), "application/atom+xml", 10000));
-                c.at = System.currentTimeMillis();
-                cache.put(s.feed, c);
-            }
-            for (Video v : c.videos) if (!hideShorts || !v.isShort) out.videos.add(v);
+            out.videos.addAll(videos(feed, hideShorts));
             if (out.videos.isEmpty()) out.problem = T.s("Keine Videos", "No videos");
         } catch (PlexHttp.StatusException e) {
             out.problem = e.code == 404 ? T.s("Diesen Kanal oder diese Wiedergabeliste gibt es nicht, oder sie ist privat.",

@@ -73,7 +73,10 @@ Eine Quelle meldet, was sie kann (Bibliothek, Suche, Weiterschauen, Fortschritt)
 - Kanäle nur per Kanal-ID. Aus `@name` ließe sich die ID nur durch Auslesen der Webseite gewinnen, das verbieten die Regeln.
 - Regeln für den Player (gelesen am 2026-12-31): nichts darf ihn überlagern, deshalb liegen Titel und Knöpfe in einer Leiste darüber. Die App nennt sich über die Adresse der Seite mit ihrer App-ID.
 - „Weitere Videos“ im Player öffnet youtube.com in einem neuen Fenster. Das Plugin blockiert jede Navigation, schließt am Ende des Videos und auch dann, wenn der Player selbst ein anderes Video beginnt.
-- **Offene Abweichung:** Die Entwicklerregeln verlangen, für jedes eingebettete Video nachzusehen, ob es „speziell für Kinder“ ist. Das geht nur mit API-Schlüssel. Bis dahin läuft alles im erweiterten Datenschutzmodus (`youtube-nocookie.com`). Vor der Aufnahme in die Community-Plugins klären.
+- **Google-Anmeldung ab 0.4.0** (freiwillig): offizieller Geräte-Code wie bei Plex, nur Leserecht, eigenes Google-Projekt des Benutzers. Bringt Abos, Wiedergabelisten, „Mag ich“, Suche und `@name`. Je erwachsener Person ein Konto, Kinder und Gäste bekommen es nie angeboten.
+- Bewusst nicht: Anmeldung per Browser-Cookie wie bei Music Assistant. Sie nutzt undokumentierte Schnittstellen und legt vollen Kontozugang auf jeden Kiosk.
+- Suche nur auf Knopfdruck, Google erlaubt 100 am Tag je Projekt. Neue Videos aus den Abos kommen aus den Feeds und kosten kein Kontingent.
+- **Offene Abweichung:** Die Entwicklerregeln verlangen, für jedes eingebettete Video nachzusehen, ob es „speziell für Kinder“ ist. Das geht nur mit Google-Projekt. Bis dahin läuft jedes Video im erweiterten Datenschutzmodus (`youtube-nocookie.com`) und ohne Drittanbieter-Cookies. Vor der Aufnahme in die Community-Plugins klären.
 
 ## Home Assistant und Kindersicherung
 
@@ -143,10 +146,11 @@ Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auc
 0. **Machbarkeit:** Ein Plex-Film direkt und umgewandelt, Paketgröße, Bildschirmschoner, Wakeword. Test auf einem vorhandenen Tablet.
 1. **0.1 Plex:** Anmeldung, Weiterschauen, Bibliotheken, Details, Suche, Player, Fortschritt, dazu Kindersicherung und Status für Home Assistant.
 2. **0.2:** Plex-Benutzer je Kiosk-Benutzer.
-3. **0.3:** YouTube mit freigegebenen Kanälen (gebaut, Test am Gerät offen).
-4. **Danach:** Start eines Titels aus Home Assistant, nächste Folge automatisch, Vorwarnung vor der Sperre (falls gewünscht).
-5. **Jellyfin**, falls gewünscht.
-6. **Später:** Aufnahme bei den Community-Plugins, Smart Clock.
+3. **0.3:** YouTube mit freigegebenen Kanälen (veröffentlicht, Test am Gerät offen).
+4. **0.4:** Google-Anmeldung für YouTube (gebaut, Test am Gerät offen).
+5. **Danach:** Start eines Titels aus Home Assistant, nächste Folge automatisch, Vorwarnung vor der Sperre (falls gewünscht).
+6. **Jellyfin**, falls gewünscht.
+7. **Später:** Aufnahme bei den Community-Plugins, Smart Clock.
 
 ## Stufe 0: Testablauf
 

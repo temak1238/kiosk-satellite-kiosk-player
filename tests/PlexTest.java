@@ -33,6 +33,7 @@ public final class PlexTest {
             homeUsers();
             viewers();
             youtube();
+            google();
             library();
             tracks();
             conversion();
@@ -159,7 +160,7 @@ public final class PlexTest {
         same(2, videos.size());
         same("A & B", videos.get(0).title);
         same("Channel", videos.get(0).channel);
-        same("2026-12-23", videos.get(0).day);
+        same("2026-12-23", videos.get(0).day());
         check(!videos.get(0).isShort && videos.get(1).isShort, "Shorts are known by their link");
         try {
             YouTube.page("';alert(1)//", 0, "de");
@@ -182,6 +183,68 @@ public final class PlexTest {
         same(0, YouTube.sources(rows, Viewer.of(people, "", "person.other")).size());
         same(0, YouTube.sources(rows, Viewer.of(people, "", null)).size());
         same(2, YouTube.sources(rows, Viewer.of(null, "", "person.child")).size());
+    }
+
+    private static void google() throws Exception {
+        java.io.File file = java.io.File.createTempFile("google", ".json");
+        file.delete();
+        Google g = new Google(url + "/auth", url + "/api", file);
+        check(!g.configured(), "nothing set up yet");
+        g.client("ID", "GSECRET");
+        Google.Code code = g.start();
+        same("ABCD-EFGH", code.user);
+        check(!g.poll(code, "person.a"), "still waiting");
+        check(g.poll(code, "person.a") && g.signedIn("person.a"), "signed in");
+        same("My channel", g.name("person.a"));
+        check(!g.signedIn("person.b"), "only that person");
+
+        // A new start reads the account back and gets a new access with it.
+        g = new Google(url + "/auth", url + "/api", file);
+        g.client("ID", "GSECRET");
+        check(g.signedIn("person.a"), "kept after a restart");
+        List<Google.Collection> subs = g.subscriptions("person.a");
+        same(1, subs.size());
+        same("UCabcdefghijklmnopqrstuv", subs.get(0).id);
+        same("LL", g.playlists("person.a").get(0).id);
+        same("PLmine", g.playlists("person.a").get(1).id);
+        List<YouTube.Video> list = g.playlist("person.a", "PLmine");
+        same(1, list.size());
+        same("2026-01-02", list.get(0).day());
+        same("Tom & \"Jerry\"", g.search("person.a", "tom & jerry").get(0).title);
+        same("UCabcdefghijklmnopqrstuv", g.channelId("somebody"));
+        requests.clear();
+        same("UCabcdefghijklmnopqrstuv", g.channelId("somebody"));
+        check(requests.isEmpty(), "a name is only looked up once");
+        check(new Google(url, url, null).channelId("somebody") == null, "no lookup without an account");
+        try {
+            g.playlist("person.a", "QUOTA");
+            check(false, "must fail");
+        } catch (IOException e) {
+            check(e.getMessage().contains("Google"), e.getMessage());
+        }
+        try {
+            g.subscriptions("person.b");
+            check(false, "no account");
+        } catch (Google.SignedOutException expected) {
+            // Fine.
+        }
+        g.signOut("person.a");
+        check(!g.signedIn("person.a") && requests.stream().anyMatch(r -> r.endsWith("/revoke")), "access is given back");
+        check(!new String(java.nio.file.Files.readAllBytes(file.toPath()), "UTF-8").contains("REFRESH"), "and gone from the file");
+        file.delete();
+
+        same("name.x", YouTube.handle("https://www.youtube.com/@name.x/videos"));
+        same("name", YouTube.handle("@name"));
+        check(YouTube.handle("someone@example.com") == null, "a mail address is no channel");
+        check(YouTube.isPicture("https://i.ytimg.com/vi/a/b.jpg") && YouTube.isPicture("https://yt3.ggpht.com/a"), "pictures");
+        check(!YouTube.isPicture("https://evil.example/i.ytimg.com/") && !YouTube.isPicture("http://i.ytimg.com/a"), "foreign pictures");
+
+        List<Object> people = Arrays.asList(row("person.child", "kid", true), row("person.adult", "adult", false));
+        same("person.adult", Viewer.of(people, "adult", "person.adult").googleAccount());
+        for (String who : new String[] {"person.child", Viewer.GUEST, "", "person.other"}) {
+            check(Viewer.of(people, "adult", who).googleAccount() == null, "no Google account for " + who);
+        }
+        same("everyone", Viewer.of(null, "", "person.child").googleAccount());
     }
 
     private static void library() throws Exception {
@@ -309,6 +372,41 @@ public final class PlexTest {
         same(6, r.total());
     }
 
+    private static int googlePolls;
+
+    private static String[] google(String path, String query, String form, String bearer) {
+        String ok = "200";
+        if (path.equals("/auth/device/code")) {
+            return new String[] {form.contains("client_id=ID") && form.contains("youtube.readonly") ? ok : "401",
+                "{'device_code':'DEV','user_code':'ABCD-EFGH','verification_url':'https://www.google.com/device','expires_in':1800,'interval':5}"};
+        }
+        if (path.equals("/auth/token")) {
+            if (!form.contains("client_secret=GSECRET")) return new String[] {"401", "{'error':'invalid_client'}"};
+            if (form.contains("device_code=DEV")) {
+                return googlePolls++ == 0 ? new String[] {"428", "{'error':'authorization_pending'}"}
+                    : new String[] {ok, "{'access_token':'GACCESS','refresh_token':'REFRESH','expires_in':3600}"};
+            }
+            return form.contains("refresh_token=REFRESH") ? new String[] {ok, "{'access_token':'GACCESS','expires_in':3600}"}
+                : new String[] {"400", "{'error':'invalid_grant'}"};
+        }
+        if (path.equals("/auth/revoke")) return new String[] {ok, "{}"};
+        if (!bearer.equals("Bearer GACCESS")) return new String[] {"401", "{'error':{'status':'UNAUTHENTICATED'}}"};
+        String id = "UCabcdefghijklmnopqrstuv";
+        switch (path.substring(path.lastIndexOf('/') + 1)) {
+            case "channels": return new String[] {ok, query.contains("forHandle=@somebody") ? "{'items':[{'id':'" + id + "'}]}"
+                : "{'items':[{'id':'x','snippet':{'title':'My channel'}}]}"};
+            case "subscriptions": return new String[] {ok, "{'items':[{'id':'sub','snippet':{'title':'Channel','resourceId':{'channelId':'"
+                + id + "'},'thumbnails':{'default':{'url':'https://yt3.ggpht.com/a'}}}}]}"};
+            case "playlists": return new String[] {ok, "{'items':[{'id':'PLmine','snippet':{'title':'Mine'}}]}"};
+            case "playlistItems": return query.contains("QUOTA")
+                ? new String[] {"403", "{'error':{'errors':[{'reason':'quotaExceeded'}]}}"}
+                : new String[] {ok, "{'items':[{'snippet':{'title':'Private video'},'contentDetails':{'videoId':'abcdefghij1'}},"
+                    + "{'snippet':{'title':'V','videoOwnerChannelTitle':'C'},'contentDetails':{'videoId':'abcdefghij2','videoPublishedAt':'2026-01-02T00:00:00Z'}}]}"};
+            case "search": return new String[] {ok, "{'items':[{'id':{'videoId':'abcdefghij3'},'snippet':{'title':'Tom &amp; &quot;Jerry&quot;','channelTitle':'C'}}]}"};
+            default: return new String[] {"404", "{}"};
+        }
+    }
+
     private static int polls;
     /** Answers like a server that only knows the "On Deck" list. */
     private static volatile boolean oldServer;
@@ -319,6 +417,7 @@ public final class PlexTest {
         String token = x.getRequestHeaders().getFirst("X-Plex-Token");
         requests.add(full);
         if (full.contains("SERVER") || full.contains("ACCOUNT") || full.contains("USERTOKEN")) leaks.add(full);
+        if (full.contains("GSECRET") || full.contains("REFRESH") || full.contains("GACCESS")) leaks.add(full);
         if (path.equals("/identity") && token != null) leaks.add("identity");
         String film = "{'ratingKey':'7','type':'movie','title':'Film','year':1999,'duration':1000,'viewOffset':500,'Media':[{"
             + "'Part':[{'id':1,'key':'/library/parts/1/file.mkv','Stream':[{'id':10,'streamType':1,'codec':'h264'},"
@@ -326,7 +425,13 @@ public final class PlexTest {
             + "{'id':13,'streamType':3,'codec':'pgs'},{'id':14,'streamType':3,'codec':'srt','key':'/library/streams/14'}]}]}]}";
         int code = 200;
         String body;
-        if (path.equals("/api/v2/pins")) body = "{'id':5,'code':'AB12','expiresIn':900}";
+        if (path.startsWith("/auth/") || path.startsWith("/api/youtube/")) {
+            String form = new String(x.getRequestBody().readAllBytes(), "UTF-8");
+            String bearer = String.valueOf(x.getRequestHeaders().getFirst("Authorization"));
+            String[] answer = google(path, String.valueOf(x.getRequestURI().getQuery()), form, bearer);
+            code = Integer.parseInt(answer[0]);
+            body = answer[1];
+        } else if (path.equals("/api/v2/pins")) body = "{'id':5,'code':'AB12','expiresIn':900}";
         else if (path.equals("/api/v2/pins/5")) body = polls++ == 0 ? "{'authToken':null}" : "{'authToken':'ACCOUNT'}";
         else if (path.equals("/api/v2/home/users")) {
             body = "{'users':[{'uuid':'kid','title':'Children','protected':false},"
