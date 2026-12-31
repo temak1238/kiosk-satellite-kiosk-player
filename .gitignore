@@ -1,0 +1,9 @@
+build/
+dist/
+.gradle/
+.idea/
+__pycache__/
+*.class
+*.keystore
+local.properties
+test-config.*
