@@ -21,5 +21,8 @@ interface Running {
 
     void kioskEvent(String event, Map<String, Object> payload);
 
+    /** The time left before the parental lock, or null. With alert it shows even while the controls are hidden. */
+    void lockNotice(String text, boolean alert);
+
     void release();
 }

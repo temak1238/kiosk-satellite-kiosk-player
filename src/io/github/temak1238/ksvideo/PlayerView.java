@@ -41,6 +41,7 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
     private final TextView end;
     private final SeekBar seek;
     private final TextView skip;
+    private final TextView notice;
     private Playback.Skip shownSkip = Playback.Skip.NOTHING;
     /** Offers the next episode after the end. */
     private LinearLayout card;
@@ -140,6 +141,18 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
         slp.setMargins(0, 0, ui.px(20), ui.px(124));
         addView(skip, slp);
 
+        notice = ui.line("", 16, 600, "onSurface");
+        notice.setTextColor(Color.WHITE);
+        notice.setPadding(ui.px(18), ui.px(10), ui.px(18), ui.px(10));
+        GradientDrawable dark = new GradientDrawable();
+        dark.setCornerRadius(ui.px(100));
+        dark.setColor(0xE6202020);
+        notice.setBackground(dark);
+        notice.setVisibility(GONE);
+        LayoutParams nlp = new LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        nlp.topMargin = ui.px(64);
+        addView(notice, nlp);
+
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 if (fromUser) clock.setText(times(playback.duration() * progress / 1000));
@@ -203,6 +216,7 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
             lp.leftMargin = lp.rightMargin = ui.px(24);
             shade.addView(card, lp);
             addView(shade, new LayoutParams(-1, -1));
+            notice.bringToFront();
         }
         cardText.setText(playback.asking ? T.s("Schaust du noch?", "Are you still watching?")
             : T.s("Nächste Folge in ", "Next episode in ") + playback.secondsToNext() + " s");
@@ -298,6 +312,13 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
     @Override
     public void cues(CueGroup group) {
         cues.show(group.cues);
+    }
+
+    @Override
+    public void lockNotice(String text, boolean alert) {
+        boolean show = text != null && (alert || controls.getVisibility() == VISIBLE);
+        if (show) notice.setText(text);
+        notice.setVisibility(show ? VISIBLE : GONE);
     }
 
     /** Sizes the picture to the largest area with the right shape. */

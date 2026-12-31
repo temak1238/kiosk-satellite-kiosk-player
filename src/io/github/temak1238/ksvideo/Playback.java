@@ -49,6 +49,8 @@ final class Playback implements Running {
         void changed();
 
         void cues(CueGroup cues);
+
+        void lockNotice(String text, boolean alert);
     }
 
     private static final long TICK_MS = 1000;
@@ -693,6 +695,11 @@ final class Playback implements Running {
             plugin.publishState(state, item.fullTitle());
         }
         if (listener != null) listener.changed();
+    }
+
+    @Override
+    public void lockNotice(String text, boolean alert) {
+        if (listener != null) listener.lockNotice(text, alert);
     }
 
     @Override

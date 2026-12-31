@@ -85,6 +85,7 @@ Plugins können über die Fähigkeit `entities` eigene Entitäten veröffentlich
 | Entität | Art | Zweck |
 |---|---|---|
 | Video erlaubt | Schalter | Kindersicherung: sperrt das Abspielen, per Automation schaltbar |
+| Video sperren in | Zahl (Minuten) | Vorwarnung: zählt herunter und sperrt dann, 0 bricht ab |
 | Wiedergabe | Textsensor | bereit, lädt, läuft, Pause, gesperrt |
 | Titel | Textsensor | Was gerade läuft (abschaltbar, landet sonst im Verlauf von Home Assistant) |
 | Pause, Stopp | Aktionen | Als ESPHome-Knöpfe freigebbar |
@@ -95,7 +96,7 @@ Verhalten der Sperre:
 - Der Zustand wird am Gerät gespeichert. Nach einem Neustart oder ohne Verbindung zu Home Assistant gilt der letzte Stand, eine Sperre löst sich also nicht von selbst.
 - Entsperrt wird **nur** über Home Assistant. In den Einstellungen gibt es keinen Schalter, denn die PIN von Kiosk Satellite schützt sie nur bei eingeschaltetem Kioskmodus. Eine Änderung auf anderem Weg macht das Plugin rückgängig. Notausgang ohne Home Assistant: Plugin entfernen und neu installieren.
 - Zeitfenster und Tageslimit bleiben Automationen in Home Assistant, das Plugin bekommt keinen eigenen Zeitplan.
-- Vorwarnung vor dem Sperren (z. B. 5 Minuten): erst nach Erfahrung mit der einfachen Sperre entscheiden.
+- **Vorwarnung (0.6.0):** Home Assistant setzt „Video sperren in“ auf bis zu 120 Minuten. Der Player zeigt die Restzeit beim Start des Countdowns, beim Start eines Videos, fünf Minuten vor Schluss und in der letzten Minute, bei YouTube in der Leiste über dem Player. Danach geht „Video erlaubt“ aus. Der Schalter selbst sperrt weiter sofort, Einschalten bricht den Countdown ab. Das Ende ist am Gerät gespeichert und übersteht einen Neustart. Am Kiosk gibt es dafür keine Einstellung.
 
 Grenzen: Der Schalter sperrt nur dieses Plugin, nicht andere Apps oder den Browser am Kiosk. Wer an die Einstellungen kommt, kann ihn umgehen, deshalb gehören Kioskmodus und Rollen dazu (Rechte für Plugin-Ansichten je Rolle gibt es in Kiosk Satellite schon). Welche Filme ein Kind sieht, regelt am besten ein eigener verwalteter Plex-Benutzer mit Altersgrenze.
 
@@ -162,9 +163,10 @@ Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auc
 2. **0.2:** Plex-Benutzer je Kiosk-Benutzer.
 3. **0.3:** YouTube mit freigegebenen Kanälen (veröffentlicht, Test am Gerät offen).
 4. **0.4:** Google-Anmeldung für YouTube (gebaut, Test am Gerät offen).
-5. **Danach:** Start eines Titels aus Home Assistant, Vorwarnung vor der Sperre (falls gewünscht).
-6. **Jellyfin**, falls gewünscht.
-7. **Später:** Aufnahme bei den Community-Plugins, Smart Clock.
+5. **0.6:** Vorwarnung vor der Sperre (gebaut, Test am Gerät offen).
+6. **Danach:** Start eines Titels aus Home Assistant.
+7. **Jellyfin**, falls gewünscht.
+8. **Später:** Aufnahme bei den Community-Plugins, Smart Clock.
 
 ## Stufe 0: Testablauf
 

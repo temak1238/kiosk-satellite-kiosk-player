@@ -39,6 +39,10 @@ final class YouTubePlayer implements Running {
     private FrameLayout stage;
     private WebView web;
     private Ui ui;
+    private TextView notice;
+    private boolean alerted;
+    /** Leaves YouTube's own full screen, or null while it is not used. */
+    private Runnable leaveFull;
     private boolean released;
     private boolean playing;
     private int seconds;
@@ -71,6 +75,10 @@ final class YouTubePlayer implements Running {
         TextView title = ui.line(video.title, 16, 500, "onSurface");
         title.setTextColor(Color.WHITE);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        notice = ui.line("", 16, 600, "onSurface");
+        notice.setTextColor(Color.WHITE);
+        notice.setVisibility(View.GONE);
+        bar.addView(notice, Ui.at(-2, -2, ui.px(16), 0));
         bar.addView(ui.icon("mdi:arrow-left", T.s("Zurück", "Back"), 52, Color.WHITE, plugin::stopPlayback),
             Ui.at(ui.px(52), ui.px(52), ui.px(12), 0));
         bar.addView(ui.icon("mdi:close", T.s("Schließen", "Close"), 52, Color.WHITE, plugin::closeAll),
@@ -145,6 +153,7 @@ final class YouTubePlayer implements Running {
                     }
                     full = v;
                     callback = c;
+                    leaveFull = this::onHideCustomView;
                     v.setBackgroundColor(Color.BLACK);
                     root.addView(v, new FrameLayout.LayoutParams(-1, -1));
                 });
@@ -155,6 +164,7 @@ final class YouTubePlayer implements Running {
                     if (full == null) return;
                     if (root != null) root.removeView(full);
                     full = null;
+                    leaveFull = null;
                     callback.onCustomViewHidden();
                 });
             }
@@ -276,7 +286,18 @@ final class YouTubePlayer implements Running {
         plugin.publishState(state, "YouTube · " + video.title);
     }
 
+    /** In the bar, since nothing may cover YouTube's player. An alert leaves its full screen to show the bar. */
+    @Override
+    public void lockNotice(String text, boolean alert) {
+        if (notice == null) return;
+        if (text != null) notice.setText(text);
+        notice.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        if (alert && !alerted && leaveFull != null) leaveFull.run();
+        alerted = alert;
+    }
+
     private void closeWeb() {
+        leaveFull = null;
         WebView w = web;
         web = null;
         if (w == null) return;
@@ -292,6 +313,7 @@ final class YouTubePlayer implements Running {
         closeWeb();
         root = null;
         stage = null;
+        notice = null;
     }
 
     @Override

@@ -28,6 +28,7 @@ import me.jxl.kiosk.plugins.PluginHost;
 /** Entry point: settings, background work, the parental lock, Home Assistant entities and the running playback. */
 public final class VideoPlugin implements KioskPlugin {
     private static final String SWITCH = "video_allowed";
+    private static final String LOCK_IN = "video_lock_in";
     private static final String OVERLAY = "player";
 
     final Handler main = new Handler(Looper.getMainLooper());
@@ -59,6 +60,9 @@ public final class VideoPlugin implements KioskPlugin {
             if (playback != null) playback.pause();
         }
     });
+    private final Countdown countdown = new Countdown();
+    private int publishedMinutes = -1;
+    private int ticks;
     BrowseView view;
     private Running playback;
     private YouTube youtube;
@@ -93,6 +97,7 @@ public final class VideoPlugin implements KioskPlugin {
         host.registerView("library", new BrowseView.Factory(this));
         publishAllowed();
         publishState("ready", "");
+        ui(this::resumeCountdown);
     }
 
     @Override
@@ -103,8 +108,14 @@ public final class VideoPlugin implements KioskPlugin {
         // The settings page never shows the lock. Only Home Assistant changes it, whatever else arrives here.
         boolean allowed = allowed();
         boolean tampered = allowed == Boolean.FALSE.equals(next.put("videoAllowed", allowed));
+        // The same goes for a countdown to the lock.
+        String lockAt = text("lockAt");
+        Object givenLockAt = next.put("lockAt", lockAt);
         this.settings = next;
         if (tampered) host.updateSettings(Collections.singletonMap("videoAllowed", allowed));
+        if (!lockAt.equals(givenLockAt == null ? "" : givenLockAt.toString())) {
+            host.updateSettings(Collections.singletonMap("lockAt", lockAt));
+        }
         verified = false;
         boolean accountChanged = !account.equals(text("serverUrl") + text("token") + text("accountToken"))
             || !channels.equals(youtubeSettings(next));
@@ -124,11 +135,12 @@ public final class VideoPlugin implements KioskPlugin {
     @Override
     public void onEvent(String event, Map<String, Object> payload) {
         if (("switch." + SWITCH).equals(event)) {
-            boolean on = Boolean.TRUE.equals(payload.get("on"));
-            boolean before = allowed();
-            save(Collections.singletonMap("videoAllowed", on));
-            if (before == on) publishAllowed();
-            else ui(this::lockChanged);
+            allow(Boolean.TRUE.equals(payload.get("on")));
+            return;
+        }
+        if (("number." + LOCK_IN).equals(event)) {
+            Object value = payload.get("value");
+            ui(() -> lockIn(value instanceof Number ? ((Number) value).doubleValue() : 0));
             return;
         }
         if ("ks.user.state".equals(event)) {
@@ -365,6 +377,82 @@ public final class VideoPlugin implements KioskPlugin {
         log(allowed() ? "Video allowed" : "Video locked");
     }
 
+    /** Either way of the switch ends a countdown. */
+    private void allow(boolean on) {
+        boolean before = allowed();
+        Map<String, Object> values = new HashMap<>();
+        values.put("videoAllowed", on);
+        values.put("lockAt", "");
+        save(values);
+        ui(() -> {
+            countdown.cancel();
+            showCountdown();
+        });
+        if (before == on) publishAllowed();
+        else ui(this::lockChanged);
+    }
+
+    /** Home Assistant asked for the lock in some minutes. 0 calls a countdown off and leaves the switch alone. */
+    private void lockIn(double minutes) {
+        publishedMinutes = -1;
+        long ms = Math.round(Math.max(0, Math.min(minutes, Countdown.MAX_MINUTES)) * 60_000);
+        if (ms > 0 && allowed()) {
+            save(Collections.singletonMap("lockAt", Long.toString(System.currentTimeMillis() + ms)));
+            countdown.start(ms, SystemClock.elapsedRealtime());
+            log("Lock in " + Math.round(minutes) + " min");
+            tick(++ticks);
+        } else {
+            save(Collections.singletonMap("lockAt", ""));
+            countdown.cancel();
+            showCountdown();
+        }
+    }
+
+    /** A restart neither calls a countdown off nor starts it over. */
+    private void resumeCountdown() {
+        long at = 0;
+        try {
+            at = Long.parseLong(text("lockAt"));
+        } catch (NumberFormatException e) {
+            // No countdown.
+        }
+        if (at > 0 && allowed()) {
+            countdown.start(Math.max(0, at - System.currentTimeMillis()), SystemClock.elapsedRealtime());
+            tick(++ticks);
+        } else {
+            showCountdown();
+        }
+    }
+
+    /** Once a second while a countdown runs. */
+    private void tick(int id) {
+        if (id != ticks || !countdown.running()) return;
+        if (countdown.due(SystemClock.elapsedRealtime())) {
+            allow(false);
+            return;
+        }
+        later(() -> tick(id), 1000);
+        showCountdown();
+    }
+
+    private void showCountdown() {
+        long now = SystemClock.elapsedRealtime();
+        int minutes = countdown.minutes(now);
+        if (minutes != publishedMinutes) {
+            publishedMinutes = minutes;
+            Map<String, Object> about = new HashMap<>();
+            about.put("min", 0);
+            about.put("max", Countdown.MAX_MINUTES);
+            about.put("step", 1);
+            about.put("unit", "min");
+            about.put("mode", "box");
+            entity(() -> host.publishNumber(LOCK_IN, T.s("Video sperren in", "Lock videos in"), about, (double) minutes));
+        }
+        if (playback == null) return;
+        boolean counts = countdown.running() && playback.viewer().locks;
+        playback.lockNotice(counts ? countdown.text(now) : null, counts && countdown.alert(now));
+    }
+
     private void publishAllowed() {
         entity(() -> host.publishSwitch(SWITCH, T.s("Video erlaubt", "Video allowed"), allowed()));
     }
@@ -392,7 +480,7 @@ public final class VideoPlugin implements KioskPlugin {
     private void entity(Runnable publish) {
         try {
             publish.run();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             log("Home Assistant entity: " + e.getMessage());
         }
     }
@@ -452,6 +540,7 @@ public final class VideoPlugin implements KioskPlugin {
 
     private void show(Running p) {
         playback = p;
+        countdown.remind(SystemClock.elapsedRealtime());
         host.showOverlay(OVERLAY, OverlaySpec.fullScreen().layer(OverlaySpec.LAYER_VIEWS)
             .enter(OverlaySpec.FADE).exit(OverlaySpec.FADE), new OverlayFactory() {
                 @Override public View create(Context context, KsTheme theme) {

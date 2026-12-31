@@ -58,22 +58,27 @@ With ESPHome and native entities turned on in Kiosk Satellite, the plugin adds t
 | Entity | What it does |
 | --- | --- |
 | **Video allowed** (switch) | Off stops a running video and locks the library, for everyone the lock applies to |
+| **Lock videos in** (number) | Minutes until the lock closes, up to 120. Counts down and then turns **Video allowed** off. 0 calls it off |
 | **Video state** (text sensor) | `ready`, `loading`, `playing`, `paused`, `error` or `locked` |
 | **Video title** (text sensor) | What is playing. Can be turned off in the settings |
 
 **Play or pause the video** and **Stop the video** are plugin actions. They can be shown as buttons in Home Assistant.
 
-An example that locks videos at bedtime. Your entity ID may differ:
+An example that announces the lock ten minutes before bedtime. Your entity ID may differ:
 
 ```yaml
 - triggers:
     - trigger: time
-      at: "19:00:00"
+      at: "18:50:00"
   actions:
-    - action: switch.turn_off
+    - action: number.set_value
       target:
-        entity_id: switch.kitchen_kiosk_video_allowed
+        entity_id: number.kitchen_kiosk_lock_videos_in
+      data:
+        value: 10
 ```
+
+The player shows the time left when the countdown starts, when a video starts, five minutes before the end and during the last minute. During a YouTube video it is in the bar above the player, and YouTube's full screen closes for it. A restart does not stop the countdown. Turning **Video allowed** off still locks at once, and turning it on calls the countdown off.
 
 The lock is stored on the kiosk, so it stays after a restart and while Home Assistant is away. Only Home Assistant can change it. The settings of the plugin have no switch for it on purpose. If Home Assistant is gone for good, remove the plugin and install it again.
 

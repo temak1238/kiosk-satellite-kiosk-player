@@ -42,6 +42,7 @@ public final class PlexTest {
             timeline();
             recovery();
             music();
+            countdown();
             same("Short", BrowseView.clip(" Short "));
             same("", BrowseView.clip(null));
             Item season = Item.parse(new JSONObject("{'ratingKey':'1','type':'season','title':'Season 4','index':4}"));
@@ -436,6 +437,36 @@ public final class PlexTest {
         m.music(false, 30_100);
         m.music(true, 30_200);
         same(Arrays.asList("pause"), done);
+    }
+
+    private static void countdown() {
+        Countdown c = new Countdown();
+        check(!c.running() && !c.due(0) && !c.alert(0) && c.minutes(0) == 0, "no countdown");
+        long min = 60_000;
+        c.start(10 * min, 1_000);
+        same(10, c.minutes(1_000));
+        same(10, c.minutes(1_500));
+        same(9, c.minutes(1_000 + min));
+        // At the start, five minutes before the end and during the last minute.
+        check(c.alert(1_000) && c.alert(10_000) && !c.alert(11_000), "notice at the start");
+        long end = 1_000 + 10 * min;
+        check(!c.alert(end - 5 * min - 1) && c.alert(end - 5 * min) && !c.alert(end - 5 * min + 10_000), "notice at five minutes");
+        check(!c.alert(end - min - 1) && c.alert(end - min) && c.alert(end), "notice in the last minute");
+        same(T.s("Noch 5 min, dann ist Schluss", "Videos end in 5 min"), c.text(end - 5 * min));
+        same(T.s("Noch 1 min, dann ist Schluss", "Videos end in 1 min"), c.text(end - min));
+        same(T.s("Noch 45 s, dann ist Schluss", "Videos end in 45 s"), c.text(end - 45_000));
+        same(1, c.minutes(end - 1));
+        check(!c.due(end - 1) && c.due(end), "due at the end");
+        // A video that starts meanwhile shows it again.
+        c.remind(end - 3 * min);
+        check(c.alert(end - 3 * min) && !c.alert(end - 3 * min + 10_000), "notice for a new video");
+        c.cancel();
+        check(!c.running() && !c.due(end) && c.minutes(end) == 0, "called off");
+        // A restart after the end closes the lock at once, and a changed clock cannot stretch it for ever.
+        c.start(0, 5_000);
+        check(c.due(5_000), "due after a restart");
+        c.start(Long.MAX_VALUE / 2, 0);
+        same(Countdown.MAX_MINUTES, c.minutes(0));
     }
 
     private static String episode(String key) {
