@@ -59,7 +59,7 @@ The design document is in German: [docs/Konzept.md](docs/Konzept.md).
 
 ## Build
 
-Needs Python 3.9 or newer, JDK 17 or newer (`JAVA_HOME`) and an Android SDK with a platform and build-tools (`ANDROID_HOME`).
+Needs Python 3.9 or newer, JDK 17 or newer (`JAVA_HOME`) and an Android SDK with platform 36 and build-tools 36.0.0 (`ANDROID_HOME`).
 
 ```
 python tools/build.py

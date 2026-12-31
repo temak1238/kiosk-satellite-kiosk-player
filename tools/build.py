@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests the plugin on this computer and builds the ZIP for Kiosk Satellite.
 
-Needs a JDK 17 or newer (JAVA_HOME) and an Android SDK with a platform and build-tools (ANDROID_HOME).
+Needs a JDK 17 or newer (JAVA_HOME) and an Android SDK (ANDROID_HOME) with the versions below.
 Libraries come from Google Maven and Maven Central and are checked against the hashes below.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / 'build'
 DIST = ROOT / 'dist'
 LIMIT = 4 * 1024 * 1024
+# Fixed, so that every computer builds the same package.
+PLATFORM = 'android-36'
+BUILD_TOOLS = '36.0.0'
 GOOGLE = 'https://dl.google.com/android/maven2/'
 CENTRAL = 'https://repo1.maven.org/maven2/'
 LIBS = json.loads((ROOT / 'tools/libraries.json').read_text(encoding='utf-8'))
@@ -38,14 +41,6 @@ def together(*steps):
     with ThreadPoolExecutor(len(steps)) as pool:
         for step in [pool.submit(s) for s in steps]:
             step.result()
-
-
-def newest(folder, pattern):
-    found = [p for p in folder.glob(pattern) if p.exists()]
-    if not found:
-        raise SystemExit(f'Nothing found for {folder / pattern}. Is ANDROID_HOME set?')
-    return max(found, key=lambda p: [int(n) for n in ''.join(c if c.isdigit() else ' ' for c in
-                                    p.relative_to(folder).parts[0]).split()])
 
 
 def library(entry):
@@ -77,8 +72,11 @@ def add(archive, name, data):
 
 def main():
     sdk = Path(os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or 'C:/Android/Sdk')
-    platform = newest(sdk / 'platforms', 'android-*/android.jar')
-    r8 = newest(sdk / 'build-tools', '*/lib/d8.jar')
+    platform = sdk / 'platforms' / PLATFORM / 'android.jar'
+    r8 = sdk / 'build-tools' / BUILD_TOOLS / 'lib/d8.jar'
+    for needed in (platform, r8):
+        if not needed.exists():
+            raise SystemExit(f'{needed} is missing. Install "platforms;{PLATFORM}" and "build-tools;{BUILD_TOOLS}".')
     runtime = [library(e) for e in LIBS['runtime']]
     testing = [library(e) for e in LIBS['test']]
     for name in ('classes', 'test', 'dex'):
