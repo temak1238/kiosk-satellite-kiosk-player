@@ -2,7 +2,14 @@
 
 A plugin for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) to browse and watch the movies and TV shows on your Plex server, right on your wall panel.
 
-> **Status: early version.** 0.1.x is being tested on real devices. There is no release yet.
+> **Early version.** Tested on one Android tablet so far.
+
+## Install
+
+1. In Kiosk Satellite (2026.12.29 or newer), open **Settings > Plugin Manager** and turn on **Enable Plugins**.
+2. Choose **Add plugin** and paste `https://github.com/temak1238/kiosk-satellite-kiosk-player`.
+3. Review the plugin, choose **Trust and install** and turn it on.
+4. Open **Kiosk Player** from Quick Controls, or link to `ks://view/kiosk-player/library` from a dashboard. Sign in with the code shown, at plex.tv/link on your phone or computer.
 
 ## Features
 

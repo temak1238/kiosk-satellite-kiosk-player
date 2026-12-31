@@ -1,0 +1,48 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the release tag with the plugin version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('kiosk-satellite-plugin.json'))['version'])")
+          test "$GITHUB_REF_NAME" = "v$version"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Test and build
+        run: python3 tools/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: dist/
+          if-no-files-found: error
+  # Kiosk Satellite only installs release files that GitHub Actions uploaded itself.
+  attach:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber --repo "$GITHUB_REPOSITORY"
