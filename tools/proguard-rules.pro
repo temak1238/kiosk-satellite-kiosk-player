@@ -1,5 +1,5 @@
 # Kiosk Satellite creates this class by name.
--keep public class io.github.temak1238.ksvideo.VideoTestPlugin { public <init>(); public *; }
+-keep public class io.github.temak1238.ksvideo.VideoPlugin { public <init>(); public *; }
 # Media3 and its dependencies move into this package, so they cannot meet the copies inside Kiosk Satellite.
 -repackageclasses io.github.temak1238.ksvideo.shaded
 -keepattributes SourceFile,LineNumberTable

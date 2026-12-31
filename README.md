@@ -1,16 +1,48 @@
 # Video Player for Kiosk Satellite
 
-A planned plugin for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) to browse and play movies and TV shows on your wall panel, starting with Plex.
+A plugin for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) to browse and watch the movies and TV shows on your Plex server, right on your wall panel.
 
-> **Status: feasibility test.** The current code only checks whether Plex video plays well inside a plugin. There is no release yet.
+> **Status: early version.** 0.1.0 is being tested on real devices. There is no release yet.
+
+## Features
+
+- Continue watching, new titles, movie and show libraries, seasons and episodes, search
+- Full-screen player with audio track, subtitle and quality selection. Your choices are saved in Plex
+- Plays the original file when the device can. Otherwise the server converts only what is needed, such as DTS audio
+- Watch progress goes back to Plex. After a network problem the video goes on at the same place
+- Holds off the screensaver while a video plays and lowers the volume while the voice assistant talks
+- English and German
+
+## Parental lock and Home Assistant
+
+With ESPHome and native entities turned on in Kiosk Satellite, the plugin adds these entities:
+
+| Entity | What it does |
+| --- | --- |
+| **Video allowed** (switch) | Off stops a running video and locks the library |
+| **Video state** (text sensor) | `ready`, `loading`, `playing`, `paused`, `error` or `locked` |
+| **Video title** (text sensor) | What is playing. Can be turned off in the settings |
+
+**Play or pause the video** and **Stop the video** are plugin actions. They can be shown as buttons in Home Assistant.
+
+An example that locks videos at bedtime. Your entity ID may differ:
+
+```yaml
+- triggers:
+    - trigger: time
+      at: "19:00:00"
+  actions:
+    - action: switch.turn_off
+      target:
+        entity_id: switch.kitchen_kiosk_video_allowed
+```
+
+The lock is stored on the kiosk, so it stays after a restart and while Home Assistant is away. It only covers this plugin, not other apps or the browser. Use Kiosk Mode and roles to keep children out of the settings, and a managed Plex user with an age limit to choose what they can see.
 
 ## Planned
 
-- Continue watching, libraries, seasons and episodes, search
-- Full-screen player with audio track and subtitle selection
-- Watch progress reported back to the media server
-- Playback control from Home Assistant
-- More sources after Plex: Jellyfin, then YouTube through its official embedded player
+- Next episode starts by itself
+- More sources: Jellyfin, then YouTube through its official embedded player
 
 Music is out of scope. Kiosk Satellite already covers it through Music Assistant.
 

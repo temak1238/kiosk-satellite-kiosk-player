@@ -16,7 +16,7 @@ import org.json.JSONObject;
 /** Small HTTP client. The token only ever travels as a header, so it cannot end up in a logged address. */
 final class PlexHttp {
     static final String PRODUCT = "Video Player for Kiosk Satellite";
-    static final String VERSION = "0.0.2";
+    static final String VERSION = "0.1.0";
     private static final int MAX_BYTES = 16 * 1024 * 1024;
 
     static final class StatusException extends IOException {
@@ -44,6 +44,11 @@ final class PlexHttp {
 
     static String text(String method, String url, Map<String, String> headers, String accept, int timeoutMs)
             throws IOException {
+        return new String(bytes(method, url, headers, accept, timeoutMs), "UTF-8");
+    }
+
+    static byte[] bytes(String method, String url, Map<String, String> headers, String accept, int timeoutMs)
+            throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
             c.setRequestMethod(method);
@@ -63,7 +68,7 @@ final class PlexHttp {
                     if (out.size() + n > MAX_BYTES) throw new IOException("Response too large");
                     out.write(buf, 0, n);
                 }
-                return out.toString("UTF-8");
+                return out.toByteArray();
             }
         } finally {
             c.disconnect();
@@ -87,7 +92,7 @@ final class PlexHttp {
         return sb.toString();
     }
 
-    private static String encode(String s) {
+    static String encode(String s) {
         try {
             return URLEncoder.encode(s, "UTF-8").replace("+", "%20");
         } catch (UnsupportedEncodingException e) {

@@ -1,6 +1,6 @@
 # Konzept: Video Player für Kiosk Satellite
 
-Stand: 2026-12-31, Stufe 0 bestanden (Android-Tablet), als Nächstes Entwurf der Oberfläche für 0.1.
+Stand: 2026-12-31, Stufe 0 bestanden, 0.1.0 gebaut (noch ohne Test am Gerät).
 
 ## Ziel
 
@@ -15,6 +15,9 @@ Filme und Serien direkt am Kiosk aussuchen und abspielen. Plex ist die erste Que
 | Hauptgeräte | Lenovo Smart Display 8/10 (in Planung), dazu Android-Tablets |
 | Lenovo Smart Clock | Wünschenswert, kein Muss |
 | Repo | Öffentlich, Apache-2.0, damit die Installation über die Plugin-Verwaltung geht |
+| Name | Video Player, Plugin-ID `video-player` (bleibt fest) |
+| Weiterschauen | Öffnet zuerst die Detailseite, wie in der Plex-App |
+| Ton und Untertitel | Auswahl aus dem Plex-Konto. Eine Änderung am Kiosk wird dort gespeichert |
 | Sprache | Oberfläche Englisch und Deutsch, README Englisch |
 
 ## Rahmen durch Kiosk Satellite
@@ -103,8 +106,8 @@ Grenzen: Der Schalter sperrt nur dieses Plugin, nicht andere Apps oder den Brows
 ## Stufen
 
 0. **Machbarkeit:** Ein Plex-Film direkt und umgewandelt, Paketgröße, Bildschirmschoner, Wakeword. Test auf einem vorhandenen Tablet.
-1. **0.1 Plex:** Anmeldung, Weiterschauen, Bibliotheken, Details, Suche, Player, Fortschritt.
-2. **0.2 Steuerung:** Kindersicherung (Schalter „Video erlaubt“), Status und Befehle für Home Assistant, nächste Folge automatisch.
+1. **0.1 Plex:** Anmeldung, Weiterschauen, Bibliotheken, Details, Suche, Player, Fortschritt, dazu Kindersicherung und Status für Home Assistant.
+2. **0.2:** Start eines Titels aus Home Assistant, nächste Folge automatisch, Vorwarnung vor der Sperre (falls gewünscht).
 3. **0.3 Jellyfin.**
 4. **0.4 YouTube.**
 5. **Danach:** Aufnahme bei den Community-Plugins, Smart Clock.
@@ -136,5 +139,6 @@ Erstes Ergebnis: Media3 1.5.1 mit HLS braucht verkleinert rund 0,5 MB im Paket (
 
 ## Offen
 
-- Endgültiger Name und Plugin-ID vor der ersten Veröffentlichung (danach nicht mehr änderbar, ohne dass Benutzer neu installieren).
+- Icon für die Community-Plugins.
+- Eingebettete Untertitel werden bei Umwandlung ins Bild gerechnet, das kostet Serverleistung.
 - Test auf den Lenovo-Displays, sobald sie da sind.

@@ -29,13 +29,14 @@ public final class PlexTest {
         try {
             signIn();
             library();
+            tracks();
             conversion();
             playlists();
             timeline();
             recovery();
-            same("Short", TestView.clip(" Short "));
-            same("", TestView.clip(null));
-            check(TestView.clip(new String(new char[90]).replace('\0', 'x')).length() == 40, "header text length");
+            same("Short", BrowseView.clip(" Short "));
+            same("", BrowseView.clip(null));
+            check(BrowseView.clip(new String(new char[90]).replace('\0', 'x')).length() == 40, "header text length");
         } finally {
             http.stop(0);
         }
@@ -66,35 +67,77 @@ public final class PlexTest {
     }
 
     private static void library() throws Exception {
-        List<PlexServer.Shelf> shelves = new PlexServer(url, "SERVER", "client").shelves();
-        same(2, shelves.size());
-        PlexServer.Item ep = shelves.get(0).items.get(0);
-        same("Show S01E02 – Pilot", ep.title);
-        PlexServer.Item movie = shelves.get(1).items.get(0);
-        same(1, shelves.get(1).items.size());
-        same("Film (1999)", movie.title);
-        same("1080p · h264 · ac3 · mkv · 8.5 Mbit/s", movie.tech());
-        same(url + "/library/parts/1/file.mkv", new PlexServer(url, "SERVER", "client").directUrl(movie));
+        PlexServer s = new PlexServer(url, "SERVER", "client");
+        List<PlexServer.Shelf> home = s.home();
+        same(3, home.size());
+        check(home.get(0).resume && !home.get(1).resume, "only the first shelf continues");
+        Item ep = home.get(0).items.get(0);
+        check(ep.fullTitle().startsWith("Show · S1 ") && ep.fullTitle().endsWith("2 · Pilot"), ep.fullTitle());
+        same("20", ep.showKey);
+        same("/show-thumb", ep.poster);
+        same("Film", home.get(1).items.get(0).title);
+        same("Series", home.get(2).items.get(0).title);
+        check(requests.stream().anyMatch(r -> r.contains("sort=episode.addedAt")), "newest episodes first");
+        PlexServer.Page page = s.page(s.sections().get(0), "titleSort", 60, 60);
+        same(200, page.total);
+        same(1, s.search("fi lm").size());
+        check(requests.stream().anyMatch(r -> r.endsWith("query=fi%20lm")), "search text");
+        same("8", s.nextEpisode("20"));
+        check(s.nextEpisode("21") == null, "no next episode");
+        same(url + "/photo/:/transcode?width=10&height=20&minSize=1&upscale=1&url=%2Fa%3Fb", s.imageUrl("/a?b", 10, 20));
+    }
+
+    private static void tracks() throws Exception {
+        PlexServer s = new PlexServer(url, "SERVER", "client");
+        Item it = s.details("7");
+        check(it.playable(), "playable");
+        same(url + "/library/parts/1/file.mkv", s.directUrl(it));
+        same(2, it.embedded(Item.AUDIO));
+        same("dca", it.selected(Item.AUDIO).codec);
+        same(1, it.ordinal(it.selected(Item.AUDIO)));
+        check(it.selected(Item.SUBTITLE) == null, "no subtitle chosen");
+        it.select(Item.SUBTITLE, 14);
+        same(-1, it.ordinal(it.selected(Item.SUBTITLE)));
+        same(url + "/library/streams/14?encoding=utf-8", s.subtitleUrl(it.selected(Item.SUBTITLE)));
+        it.select(Item.SUBTITLE, 13);
+        same(0, it.ordinal(it.selected(Item.SUBTITLE)));
+        requests.clear();
+        s.selectStream(it, Item.SUBTITLE, 0);
+        same("/library/parts/1?allParts=1&subtitleStreamID=0", requests.get(0));
     }
 
     private static void conversion() throws Exception {
         PlexServer s = new PlexServer(url, "SERVER", "client");
-        PlexServer.Item item = s.shelves().get(1).items.get(0);
-        for (int n = 0; n < 3; n++) {
+        Item item = s.details("7");
+        Plan plan = new Plan();
+        check(plan.direct(), "starts with the original");
+        plan.badAudio = true;
+        check(!plan.direct() && plan.copyVideo(), "only the audio is converted");
+        List<String> order = plan.variants();
+        for (int n = 0; n < order.size(); n++) {
             refuse = n;
             requests.clear();
             List<String> log = new ArrayList<>();
-            PlexServer.Stream st = s.startConversion(item, PlexServer.QUALITIES[1], 90_500, log::add);
-            same(PlexServer.VARIANTS[n], st.variant);
-            same(url + "/video/:/transcode/universal/session/abc/base/index.m3u8", st.url);
+            PlexServer.Converted c = s.convert(item, plan, 90_500, log::add);
+            same(order.get(n), c.variant);
+            same(url + "/video/:/transcode/universal/session/abc/base/index.m3u8", c.url);
             same((long) n, requests.stream().filter(r -> r.contains("/universal/stop")).count());
-            if (n < 2) check(log.toString().contains("video transcode h264; audio copy aac"), "decision: " + log);
-            check(requests.stream().anyMatch(r -> r.contains("start.m3u8") && r.contains("videoResolution=1280x720") && r.contains("&offset=90&")
-                && r.contains("path=%2Flibrary%2Fmetadata%2F7")), "start parameters");
+            check(requests.stream().anyMatch(r -> r.contains("start.m3u8") && r.contains("&offset=90&")
+                && r.contains("subtitles=none") && r.contains("path=%2Flibrary%2Fmetadata%2F7")), "start parameters");
+            if (n < 3) check(log.toString().contains("video transcode h264; audio copy aac"), "decision: " + log);
         }
+        check(s.conversionParams(item, plan, "copy", "x", 0).toString().contains("videoCodec=h264,hevc"), "HEVC passes");
+        plan.quality = Plan.QUALITIES.get(1);
+        same("android", plan.variants().get(0));
+        same("1280x720", s.conversionParams(item, plan, "android", "x", 0).get("videoResolution"));
+        plan.quality = null;
+        plan.badVideo = true;
+        item.select(Item.SUBTITLE, 13);
+        same("0", s.conversionParams(item, plan, "android", "x", 0).get("directStream"));
+        same("burn", s.conversionParams(item, plan, "android", "x", 0).get("subtitles"));
         refuse = 3;
         try {
-            s.startConversion(item, PlexServer.QUALITIES[1], 0, x -> { });
+            s.convert(item, plan, 0, x -> { });
             check(false, "must fail when every variant is refused");
         } catch (IOException e) {
             same("HTTP 400", e.getMessage());
@@ -117,7 +160,7 @@ public final class PlexTest {
 
     private static void timeline() throws Exception {
         PlexServer s = new PlexServer(url, "SERVER", "client");
-        PlexServer.Item item = s.shelves().get(1).items.get(0);
+        Item item = s.details("7");
         same(500L, item.resumeMs);
         requests.clear();
         check(s.timeline(item, "abc", "playing", 700, -1) == null, "playing goes on");
@@ -152,9 +195,10 @@ public final class PlexTest {
         requests.add(full);
         if (full.contains("SERVER") || full.contains("ACCOUNT")) leaks.add(full);
         if (path.equals("/identity") && token != null) leaks.add("identity");
-        String film = "{'ratingKey':'7','type':'movie','title':'Film','year':1999,'duration':1000,'viewOffset':500,'Media':[{'bitrate':8500,"
-            + "'videoCodec':'h264','audioCodec':'ac3','container':'mkv','videoResolution':'1080',"
-            + "'Part':[{'key':'/library/parts/1/file.mkv'}]}]}";
+        String film = "{'ratingKey':'7','type':'movie','title':'Film','year':1999,'duration':1000,'viewOffset':500,'Media':[{"
+            + "'Part':[{'id':1,'key':'/library/parts/1/file.mkv','Stream':[{'id':10,'streamType':1,'codec':'h264'},"
+            + "{'id':11,'streamType':2,'codec':'ac3'},{'id':12,'streamType':2,'codec':'dca','selected':true},"
+            + "{'id':13,'streamType':3,'codec':'pgs'},{'id':14,'streamType':3,'codec':'srt','key':'/library/streams/14'}]}]}]}";
         int code = 200;
         String body;
         if (path.equals("/api/v2/pins")) body = "{'id':5,'code':'AB12','expiresIn':900}";
@@ -171,12 +215,22 @@ public final class PlexTest {
             body = "";
         } else if (path.equals("/library/onDeck")) {
             body = "{'MediaContainer':{'Metadata':[{'ratingKey':'8','type':'episode','title':'Pilot',"
-                + "'grandparentTitle':'Show','parentIndex':1,'index':2,'Media':[{'Part':[{'key':'/p'}]}]}]}}";
+                + "'grandparentRatingKey':'20','grandparentThumb':'/show-thumb','grandparentTitle':'Show','parentIndex':1,'index':2,'Media':[{'Part':[{'key':'/p'}]}]}]}}";
         } else if (path.equals("/library/sections")) {
             body = "{'MediaContainer':{'Directory':[{'key':'1','type':'movie','title':'Films'},"
-                + "{'key':'2','type':'artist','title':'Music'}]}}";
+                + "{'key':'2','type':'artist','title':'Music'},{'key':'3','type':'show','title':'Series'}]}}";
         } else if (path.equals("/library/sections/1/all")) {
-            body = "{'MediaContainer':{'Metadata':[" + film + ",{'ratingKey':'9','title':'No file'}]}}";
+            body = "{'MediaContainer':{'totalSize':200,'Metadata':[" + film + ",{'ratingKey':'9','title':'Odd'}]}}";
+        } else if (path.equals("/library/sections/3/all")) {
+            body = "{'MediaContainer':{'Metadata':[{'ratingKey':'20','type':'show','title':'Series'}]}}";
+        } else if (path.equals("/hubs/search")) {
+            body = "{'MediaContainer':{'Hub':[{'type':'actor','Metadata':[" + film + "]},{'type':'movie','Metadata':[" + film + "]}]}}";
+        } else if (path.equals("/library/metadata/7")) {
+            body = "{'MediaContainer':{'Metadata':[" + film + "]}}";
+        } else if (path.equals("/library/metadata/20")) {
+            body = "{'MediaContainer':{'Metadata':[{'ratingKey':'20','OnDeck':{'Metadata':{'ratingKey':'8'}}}]}}";
+        } else if (path.equals("/library/metadata/21")) {
+            body = "{'MediaContainer':{'Metadata':[{'ratingKey':'21'}]}}";
         } else if (path.endsWith("/decision")) {
             body = "{'MediaContainer':{'generalDecisionCode':1001,'Metadata':[{'Media':[{'Part':[{'Stream':["
                 + "{'streamType':1,'decision':'transcode','codec':'h264'},{'streamType':2,'decision':'copy','codec':'aac'}]}]}]}]}}";
