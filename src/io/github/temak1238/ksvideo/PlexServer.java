@@ -194,6 +194,38 @@ final class PlexServer {
         return next == null || next.optString("ratingKey").isEmpty() ? null : next.optString("ratingKey");
     }
 
+    /** The title somebody asked for, with its file and tracks when it is clear which one was meant. */
+    Voice.Found find(Voice.Request r) throws IOException {
+        List<Item> results = search(r.title);
+        // Plex finds "Cars 2", but not "Cars two".
+        String digits = String.join(" ", Voice.words(r.title));
+        if (results.isEmpty() && !digits.isEmpty()) results = search(digits);
+        Voice.Found f = Voice.pick(results, r);
+        if (f.play != null) f.play = "show".equals(f.play.type) ? goOn(f.play.key) : details(f.play.key);
+        if (f.play != null && !f.play.playable()) f.play = null;
+        return f;
+    }
+
+    /** Where to go on with a show: what Plex names, else the first episode not watched, else the first one. */
+    Item goOn(String showKey) throws IOException {
+        String next = nextEpisode(showKey);
+        if (next != null) return details(next);
+        List<Item> seasons = new ArrayList<>();
+        // Nobody starts a show with its specials.
+        for (Item s : children(showKey)) if (s.index > 0) seasons.add(s);
+        seasons.sort((a, b) -> Integer.compare(a.index, b.index));
+        Item first = null;
+        for (Item s : seasons) {
+            if (first != null && s.watched) continue;
+            for (Item e : children(s.key)) {
+                if (!e.playable()) continue;
+                if (!e.watched) return details(e.key);
+                if (first == null) first = e;
+            }
+        }
+        return first == null ? null : details(first.key);
+    }
+
     /** Saves the track choice in the Plex account, as the Plex apps do. A subtitle ID of 0 turns subtitles off. */
     void selectStream(Item item, int type, long id) throws IOException {
         String name = type == Item.AUDIO ? "audioStreamID" : "subtitleStreamID";

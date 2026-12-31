@@ -23,6 +23,7 @@ A plugin for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) to b
 - Starts the next episode, across seasons, and offers it during the credits. After three episodes without a touch it asks first
 - Pauses the music of the kiosk when a video starts and goes on with it afterwards
 - Holds off the screensaver while a video plays and lowers the volume while the voice assistant talks
+- Plays a movie or show by voice
 - English and German
 
 ## A Plex user for each person
@@ -85,6 +86,32 @@ The player shows the time left when the countdown starts, when a video starts, f
 The lock is stored on the kiosk, so it stays after a restart and while Home Assistant is away. Only Home Assistant can change it. The settings of the plugin have no switch for it on purpose. If Home Assistant is gone for good, remove the plugin and install it again.
 
 The lock only covers this plugin, not other apps or the browser. Turn on Kiosk Mode with a PIN as well: without it, anyone at the kiosk can open the settings and turn off or remove plugins. A managed Plex user with an age limit chooses what children can see.
+
+## Voice
+
+Say *"Play Sintel on the player"* or *"Spiele Sintel im Player"* to a kiosk with Voice Satellite, and the title starts on that kiosk. *"Play the show ..."* and *"Play the movie ..."* narrow it down.
+
+- A show goes on with the next episode, a movie where you stopped
+- When it is not clear which title you mean, the kiosk shows what it found
+- It plays from the library of the person active on the kiosk. The parental lock and the **Plugin views** permission of their role apply as usual
+- YouTube videos cannot be started by voice
+
+Home Assistant has to know the sentence, or its assistant answers that it did not understand. Add this automation once, for all kiosks:
+
+```yaml
+alias: Kiosk Player by voice
+triggers:
+  - trigger: conversation
+    command:
+      - "(play|start|watch) {title} (on|in) [the] [kiosk] player"
+      - "(spiel|spiele|starte) {title} (im|auf dem) [kiosk] player [ab]"
+actions:
+  - set_conversation_response: "Okay"
+```
+
+**Show what you said** has to be on under **Voice Satellite > Conversation**, since the plugin gets the words from there. Realtime conversations skip the automation, so their model may answer something else.
+
+The plugin sees everything that is said to the assistant on this kiosk. It drops whatever is not a sentence like the ones above, and saves and logs none of it. Only the title goes to your Plex server, as a search. Turn it off with **Play titles by voice**.
 
 ## Planned
 

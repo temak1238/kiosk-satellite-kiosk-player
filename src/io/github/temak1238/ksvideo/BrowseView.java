@@ -145,6 +145,7 @@ final class BrowseView extends FrameLayout {
         else if (v.kind == Viewer.Kind.UNKNOWN) show(waiting());
         else if (v.kind == Viewer.Kind.NOBODY) nobody();
         else if (v.kind == Viewer.Kind.USER && v.token == null) unlock(null, null);
+        else if (plugin.requested()) voice(plugin.takeRequest());
         else if ("home".equals(tab)) home();
         else if ("youtube".equals(tab)) youtube();
         else grid("movies".equals(tab) ? "movie" : "show", null);
@@ -796,7 +797,38 @@ final class BrowseView extends FrameLayout {
 
     // Search
 
+    /** Plays what was asked for by voice, or shows what it could have been. */
+    private void voice(Voice.Request wanted) {
+        hideKeyboard();
+        tab = "home";
+        header(null, false);
+        show(waiting());
+        int at = screen;
+        plugin.fetch(s -> s.find(wanted), (found, error) -> {
+            if (disposed || at != screen) return;
+            if (error != null) {
+                show(failure(error, () -> voice(wanted)));
+                return;
+            }
+            plugin.log("Voice: " + (found.play != null ? "playing" : found.choices.size() + " titles"));
+            // The page behind the player.
+            tab("home");
+            if (found.play != null) {
+                plugin.play(getContext(), found.play, found.play.resumeMs);
+                return;
+            }
+            // The choice would stay hidden behind a running video. Nothing found is no reason to end one.
+            if (!found.choices.isEmpty()) plugin.stopPlayback();
+            search(wanted.title, found.choices);
+        });
+    }
+
     private void search() {
+        search(null, null);
+    }
+
+    /** @param given what was searched for already, with its results, or null for an empty search */
+    private void search(String given, List<Item> results) {
         if ("youtube".equals(tab)) {
             youtubeSearch();
             return;
@@ -813,6 +845,11 @@ final class BrowseView extends FrameLayout {
         Tiles tiles = new Tiles(null);
         page.addView(tiles.grid, new LinearLayout.LayoutParams(-1, 0, 1));
         push(page, T.s("Suche", "Search"));
+        if (given != null) {
+            field.setText(given);
+            tiles.set(results);
+            if (results.isEmpty()) info.setText(T.s("Nichts gefunden", "Nothing found"));
+        }
         int[] round = {0};
         Runnable run = () -> {
             String text = field.getText().toString().trim();
@@ -847,7 +884,7 @@ final class BrowseView extends FrameLayout {
             });
             return true;
         });
-        focus(field);
+        if (given == null) focus(field);
     }
 
     private EditText searchField(String hint) {

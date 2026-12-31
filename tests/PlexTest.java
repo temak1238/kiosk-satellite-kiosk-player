@@ -43,6 +43,7 @@ public final class PlexTest {
             recovery();
             music();
             countdown();
+            voice();
             same("Short", BrowseView.clip(" Short "));
             same("", BrowseView.clip(null));
             Item season = Item.parse(new JSONObject("{'ratingKey':'1','type':'season','title':'Season 4','index':4}"));
@@ -439,6 +440,58 @@ public final class PlexTest {
         same(Arrays.asList("pause"), done);
     }
 
+    private static void asked(String command, String title, String type) {
+        Voice.Request r = Voice.parse(command);
+        check(r != null, "not understood: " + command);
+        same(title, r.title);
+        same(String.valueOf(type), String.valueOf(r.type));
+    }
+
+    private static Item named(String key, String type, String title) {
+        return Item.parse(new JSONObject().put("ratingKey", key).put("type", type).put("title", title));
+    }
+
+    private static String picked(String asked, Item... results) {
+        Voice.Found f = Voice.pick(Arrays.asList(results), Voice.parse(asked));
+        return f.play == null ? "of " + f.choices.size() : f.play.key;
+    }
+
+    private static void voice() throws Exception {
+        asked("Spiele Sintel im Player.", "Sintel", null);
+        asked("spiel mir bitte die Serie Paw Patrol auf dem Kiosk-Player ab", "Paw Patrol", "show");
+        asked("Starte den Film Die Eiskönigin zwei im Kioskplayer", "Die Eiskönigin zwei", "movie");
+        asked("Play Catch Me If You Can on the player!", "Catch Me If You Can", null);
+        asked("Please play the movie The Player on the Kiosk Player", "The Player", "movie");
+        asked("Spiele „Ready Player One“ im Player", "Ready Player One", null);
+        for (String other : new String[] {"", "Spiele Sintel", "Spiele Musik von Queen", "Schalte das Licht im Büro an",
+                "Wie spät ist es?", "Spiele im Player", "Was läuft im Player", "Player", "Spiele Musik im Wohnzimmer"}) {
+            check(Voice.parse(other) == null, "not for the player: " + other);
+        }
+        check(Voice.parse("Spiele " + new String(new char[300]).replace('\0', 'x') + " im Player") == null, "far too long");
+        Item one = named("1", "movie", "Die Eiskönigin – Völlig unverfroren");
+        Item two = named("2", "movie", "Die Eiskönigin II");
+        Item show = named("3", "show", "Sintel");
+        Item film = named("4", "movie", "Sintel");
+        same("2", picked("Spiele Eiskönigin zwei im Player", one, two));
+        same("of 2", picked("Spiele Eiskönigin im Player", one, two));
+        same("1", picked("Spiele Eiskönigin im Player", one));
+        // The same title in two places of the answer is still one title.
+        same("4", picked("Spiele Sintel im Player", film, film, two));
+        same("of 2", picked("Spiele Sintel im Player", film, show));
+        same("3", picked("Spiele die Serie Sintel im Player", film, show));
+        // Plex also finds what only sounds alike.
+        same("of 1", picked("Spiele Titanic im Player", film));
+        same("of 0", picked("Spiele Titanic im Player"));
+
+        PlexServer s = new PlexServer(url, "SERVER", "client");
+        Voice.Found f = s.find(new Voice.Request("film", null));
+        same("7", f.play.key);
+        check(f.play.playable() && f.play.resumeMs == 500, "comes with its file and place");
+        same("8", s.goOn("20").key);
+        same("e11", s.goOn("show").key);
+        check(s.goOn("21") == null, "a show without episodes");
+    }
+
     private static void countdown() {
         Countdown c = new Countdown();
         check(!c.running() && !c.due(0) && !c.alert(0) && c.minutes(0) == 0, "no countdown");
@@ -577,6 +630,12 @@ public final class PlexTest {
             body = "{'MediaContainer':{'Metadata':[" + film + "]}}";
         } else if (path.equals("/library/metadata/20")) {
             body = "{'MediaContainer':{'Metadata':[{'ratingKey':'20','OnDeck':{'Metadata':{'ratingKey':'8'}}}]}}";
+        } else if (path.equals("/library/metadata/8")) {
+            body = "{'MediaContainer':{'Metadata':[{'ratingKey':'8','type':'episode','title':'Pilot','Media':[{'Part':[{'key':'/p'}]}]}]}}";
+        } else if (path.equals("/library/metadata/show")) {
+            body = "{'MediaContainer':{'Metadata':[{'ratingKey':'show'}]}}";
+        } else if (path.equals("/library/metadata/21/children")) {
+            body = "{'MediaContainer':{'size':0}}";
         } else if (path.equals("/library/metadata/show/children")) {
             // Not in order, and with a season that has no files yet.
             body = "{'MediaContainer':{'Metadata':[{'ratingKey':'s0','type':'season','index':0},{'ratingKey':'s2','type':'season','index':2},"

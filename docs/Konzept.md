@@ -164,7 +164,7 @@ Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auc
 3. **0.3:** YouTube mit freigegebenen Kanälen (veröffentlicht, Test am Gerät offen).
 4. **0.4:** Google-Anmeldung für YouTube (gebaut, Test am Gerät offen).
 5. **0.6:** Vorwarnung vor der Sperre (gebaut, Test am Gerät offen).
-6. **Danach, vielleicht:** Titel per Sprache starten. Kein Start über Home-Assistant-Knöpfe und kein Entfernen aus „Weiterschauen“ (entschieden am 2026-12-31): Das Plugin bleibt ein einfacher Player zur Wiedergabe.
+6. **0.7:** Titel per Sprache starten (gebaut, Test am Gerät offen). „Spiele … im Player“ kommt über die Fähigkeit `voice.text`, der Kiosk mit dem Sprachbefehl spielt ab. Nur ein eindeutiger Titel startet, sonst zeigt die Suche die Treffer. Eine Automation in Home Assistant fängt den Satz ab, damit der Assistent nicht selbst antwortet. Kein Start über Home-Assistant-Knöpfe und kein Entfernen aus „Weiterschauen“ (entschieden am 2026-12-31): Das Plugin bleibt ein einfacher Player zur Wiedergabe.
 7. **Jellyfin**, falls gewünscht.
 8. **Später:** Aufnahme bei den Community-Plugins, Smart Clock.
 

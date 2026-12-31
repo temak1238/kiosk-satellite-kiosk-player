@@ -45,6 +45,10 @@ public final class VideoPlugin implements KioskPlugin {
     /** Name of the active kiosk user. */
     volatile String userName = "";
     volatile Viewer viewer = Viewer.of(null, "", null);
+    /** Whether this screen only shows the voice turns of another kiosk. */
+    private volatile boolean companion;
+    private volatile boolean voiceOn;
+    private volatile String heard = "";
     /** The press of the sign-in button that is still going, or null. */
     private volatile String signInRun;
 
@@ -63,6 +67,12 @@ public final class VideoPlugin implements KioskPlugin {
     private final Countdown countdown = new Countdown();
     private int publishedMinutes = -1;
     private int ticks;
+    /** What was asked for by voice and still waits for the library to open. */
+    private Voice.Request request;
+    private long requestedAt;
+    private int voiceRound;
+    /** The last voice state, for a video that starts while the assistant still talks. */
+    private Map<String, Object> voiceState = Collections.emptyMap();
     BrowseView view;
     private Running playback;
     private YouTube youtube;
@@ -95,6 +105,7 @@ public final class VideoPlugin implements KioskPlugin {
             if (person == null) activeUser(ok && data instanceof Map ? (Map<?, ?>) data : Collections.emptyMap());
         });
         host.registerView("library", new BrowseView.Factory(this));
+        listenToVoice();
         publishAllowed();
         publishState("ready", "");
         ui(this::resumeCountdown);
@@ -116,6 +127,7 @@ public final class VideoPlugin implements KioskPlugin {
         if (!lockAt.equals(givenLockAt == null ? "" : givenLockAt.toString())) {
             host.updateSettings(Collections.singletonMap("lockAt", lockAt));
         }
+        listenToVoice();
         verified = false;
         boolean accountChanged = !account.equals(text("serverUrl") + text("token") + text("accountToken"))
             || !channels.equals(youtubeSettings(next));
@@ -151,6 +163,14 @@ public final class VideoPlugin implements KioskPlugin {
             musicState(payload);
             return;
         }
+        if ("ks.voice.text".equals(event)) {
+            voiceText(payload);
+            return;
+        }
+        if ("ks.voice.state".equals(event)) {
+            companion = Boolean.TRUE.equals(payload.get("companion"));
+            ui(() -> voiceState = payload);
+        }
         if (event.startsWith("settings.")) {
             settingsEvent(event, payload);
             return;
@@ -180,6 +200,81 @@ public final class VideoPlugin implements KioskPlugin {
             io.shutdown();
             reports.shutdown();
         });
+    }
+
+    // Voice
+
+    private synchronized void listenToVoice() {
+        boolean want = flag("voice");
+        if (want == voiceOn) return;
+        try {
+            if (want) host.subscribe("voice.text");
+            else host.unsubscribe("voice.text");
+        } catch (RuntimeException | LinkageError e) {
+            log("Voice: " + e.getMessage());
+        }
+        voiceOn = want;
+        heard = "";
+    }
+
+    /** Everything said to the assistant arrives here. What is not for this player is dropped at once and never logged. */
+    private void voiceText(Map<String, Object> payload) {
+        Object said = Boolean.TRUE.equals(payload.get("announcement")) ? null : payload.get("command");
+        String command = said == null ? "" : said.toString().trim();
+        if (command.equals(heard)) return;
+        heard = command;
+        if (command.isEmpty()) return;
+        Voice.Request r = companion ? null : Voice.parse(command);
+        ui(() -> {
+            int id = ++voiceRound;
+            if (r == null) return;
+            // Some assistants send the words while they are still being spoken.
+            later(() -> {
+                if (id == voiceRound && voiceOn) request(r);
+            }, 500);
+        });
+    }
+
+    private void request(Voice.Request r) {
+        // Whoever is locked out does not end the video of somebody else.
+        if (playback != null && !allowed(viewer)) return;
+        request = r;
+        requestedAt = SystemClock.elapsedRealtime();
+        host.executeCommand("stopScreensaver", Collections.emptyMap(), (ok, data, error) -> { });
+        if (playback != null && view != null) {
+            view.restart();
+            return;
+        }
+        // Kiosk Satellite refuses this for people who may not use the view.
+        host.executeCommand("openPluginView", Collections.singletonMap("id", "kiosk-player/library"), (ok, data, error) -> ui(() -> {
+            if (!ok) {
+                request = null;
+                log("Voice: " + error);
+            } else if (request != null && view != null) {
+                view.restart();
+            }
+        }));
+    }
+
+    static boolean talking(Map<String, Object> voiceState) {
+        Object state = voiceState.get("state");
+        return state != null && !"idle".equals(state);
+    }
+
+    boolean assistantTalks() {
+        return talking(voiceState);
+    }
+
+    /** Leaves time to enter a PIN. */
+    boolean requested() {
+        if (request != null && SystemClock.elapsedRealtime() - requestedAt > 120_000) request = null;
+        return request != null;
+    }
+
+    Voice.Request takeRequest() {
+        Voice.Request r = request;
+        request = null;
+        return r;
     }
 
     // Who watches

@@ -348,6 +348,8 @@ final class Playback implements Running {
             .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
             .build();
+        // The assistant may still be talking when it was asked for this video.
+        player.setVolume(plugin.assistantTalks() && plugin.flag("duck") ? DUCKED : 1f);
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
                 plugin.guard(() -> {
@@ -677,8 +679,7 @@ final class Playback implements Running {
     public void kioskEvent(String event, Map<String, Object> payload) {
         if (released || payload == null) return;
         if ("ks.voice.state".equals(event)) {
-            Object state = payload.get("state");
-            boolean talking = state != null && !"idle".equals(state);
+            boolean talking = VideoPlugin.talking(payload);
             if (player != null) player.setVolume(talking && plugin.flag("duck") ? DUCKED : 1f);
         } else if ("ks.screensaver.state".equals(event) && Boolean.TRUE.equals(payload.get("active"))
                 || "ks.screen.state".equals(event) && Boolean.FALSE.equals(payload.get("on"))) {

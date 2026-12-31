@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "kiosk-player",
   "name": "Kiosk Player",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "minAndroidSdk": 24,
   "minAppVersion": "2026.12.29",
   "entryClass": "io.github.temak1238.ksvideo.VideoPlugin",
@@ -11,7 +11,7 @@
   "icon": "icon.png",
   "author": "temak1238",
   "license": "Apache-2.0",
-  "capabilities": ["view", "overlay", "entities", "host.read", "host.control"],
+  "capabilities": ["view", "overlay", "entities", "host.read", "host.control", "voice.text"],
   "views": [
     {
       "key": "library",
@@ -85,6 +85,8 @@
       "description": "Plays the music again when the video is closed within 15 minutes." },
     { "key": "duck", "type": "boolean", "title": "Lower the volume for the assistant", "default": true, "group": "Playback",
       "description": "Lowers the video while the voice assistant listens or answers." },
+    { "key": "voice", "type": "boolean", "title": "Play titles by voice", "default": true, "group": "Playback",
+      "description": "Play Sintel on the player. The plugin reads what is said to the assistant on this kiosk and reacts only to such sentences. Needs an automation in Home Assistant, see the README, and Show what you said in Voice Satellite." },
     { "key": "videoAllowed", "type": "boolean", "title": "Parental lock (set by Home Assistant)", "default": true, "group": "Playback",
       "visibleWhen": { "key": "duck", "equals": "never" } },
     { "key": "lockAt", "type": "string", "title": "Time of the parental lock (set by Home Assistant)", "default": "", "group": "Playback",
