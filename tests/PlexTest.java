@@ -36,6 +36,10 @@ public final class PlexTest {
             recovery();
             same("Short", BrowseView.clip(" Short "));
             same("", BrowseView.clip(null));
+            Item season = Item.parse(new JSONObject("{'ratingKey':'1','type':'season','title':'Season 4','index':4}"));
+            same(T.s("Staffel 4", "Season 4"), season.seasonName());
+            season.title = "Specials";
+            same("Specials", season.seasonName());
             check(BrowseView.clip(new String(new char[90]).replace('\0', 'x')).length() == 40, "header text length");
         } finally {
             http.stop(0);

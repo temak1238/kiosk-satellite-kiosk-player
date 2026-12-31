@@ -101,6 +101,10 @@ final class BrowseView extends FrameLayout {
         if (plugin.view == this) plugin.view = null;
     }
 
+    void close() {
+        shell.close();
+    }
+
     /** Starts over, for example after signing in or when the lock changed. */
     void restart() {
         tab(tab);
@@ -214,8 +218,8 @@ final class BrowseView extends FrameLayout {
 
     private void locked() {
         show(note("mdi:lock-outline", T.s("Videos sind gerade gesperrt", "Videos are locked right now"),
-            T.s("Freigeben geht über Home Assistant oder in den Einstellungen des Plugins.",
-                "They can be unlocked in Home Assistant or in the settings of this plugin."), null, null));
+            T.s("Freigeben geht nur über Home Assistant.",
+                "They can only be unlocked in Home Assistant."), null, null));
     }
 
     // Sign-in
@@ -753,7 +757,7 @@ final class BrowseView extends FrameLayout {
                 scroll.setHorizontalScrollBarEnabled(false);
                 LinearLayout chips = ui.box(false);
                 for (Item s : data.seasons) {
-                    chips.addView(ui.button(s.title, s.key.equals(data.seasonKey), () -> season(s)),
+                    chips.addView(ui.button(s.seasonName(), s.key.equals(data.seasonKey), () -> season(s)),
                         Ui.at(-2, -2, chips.getChildCount() == 0 ? 0 : ui.px(8), 0));
                 }
                 scroll.addView(chips);

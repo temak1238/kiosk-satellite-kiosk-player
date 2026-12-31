@@ -1,6 +1,6 @@
 # Konzept: Video Player für Kiosk Satellite
 
-Stand: 2026-12-31, Stufe 0 bestanden, 0.1.0 gebaut (noch ohne Test am Gerät).
+Stand: 2026-12-31, Stufe 0 bestanden, 0.1.0 läuft am Tablet (Mediathek, Vollbild, DTS-Umwandlung, Untertitel, Sperre), 0.1.1 mit Nachbesserungen gebaut.
 
 ## Ziel
 
@@ -87,7 +87,7 @@ Verhalten der Sperre:
 
 - **Aus** beendet einen laufenden Film und zeigt statt der Mediathek einen Sperrbildschirm. Auch Links und Befehle aus Home Assistant starten dann nichts.
 - Der Zustand wird am Gerät gespeichert. Nach einem Neustart oder ohne Verbindung zu Home Assistant gilt der letzte Stand, eine Sperre löst sich also nicht von selbst.
-- Entsperrt wird nur über Home Assistant oder die Einstellungen, nicht über den Sperrbildschirm.
+- Entsperrt wird **nur** über Home Assistant. In den Einstellungen gibt es keinen Schalter, denn die PIN von Kiosk Satellite schützt sie nur bei eingeschaltetem Kioskmodus. Eine Änderung auf anderem Weg macht das Plugin rückgängig. Notausgang ohne Home Assistant: Plugin entfernen und neu installieren.
 - Zeitfenster und Tageslimit bleiben Automationen in Home Assistant, das Plugin bekommt keinen eigenen Zeitplan.
 - Vorwarnung vor dem Sperren (z. B. 5 Minuten): erst nach Erfahrung mit der einfachen Sperre entscheiden.
 

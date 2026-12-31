@@ -68,15 +68,18 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
         controls.setBackgroundColor(0x66000000);
         LinearLayout top = ui.box(false);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(ui.px(8), ui.px(8), ui.px(20), 0);
-        top.addView(ui.icon("mdi:arrow-left", T.s("Zurück", "Back"), 56, Color.WHITE, plugin::stopPlayback),
-            new LinearLayout.LayoutParams(ui.px(56), ui.px(56)));
+        top.setPadding(ui.px(20), ui.px(4), ui.px(8), 0);
         TextView title = ui.line(playback.item.fullTitle(), 18, 500, "onSurface");
         title.setTextColor(Color.WHITE);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         end = ui.line("", 14, 400, "onSurface");
         end.setTextColor(0xFFDDDDDD);
         top.addView(end, Ui.at(-2, -2, ui.px(16), 0));
+        // On the right and in this order, as in every Kiosk Satellite view.
+        top.addView(ui.icon("mdi:arrow-left", T.s("Zurück", "Back"), 52, Color.WHITE, plugin::stopPlayback),
+            Ui.at(ui.px(52), ui.px(52), ui.px(12), 0));
+        top.addView(ui.icon("mdi:close", T.s("Schließen", "Close"), 52, Color.WHITE, plugin::closeAll),
+            new LinearLayout.LayoutParams(ui.px(52), ui.px(52)));
         controls.addView(top, new LayoutParams(-1, -2, Gravity.TOP));
 
         LinearLayout middle = ui.box(false);

@@ -16,7 +16,7 @@ import org.json.JSONObject;
 /** Small HTTP client. The token only ever travels as a header, so it cannot end up in a logged address. */
 final class PlexHttp {
     static final String PRODUCT = "Video Player for Kiosk Satellite";
-    static final String VERSION = "0.1.0";
+    static final String VERSION = "0.1.1";
     private static final int MAX_BYTES = 16 * 1024 * 1024;
 
     static final class StatusException extends IOException {

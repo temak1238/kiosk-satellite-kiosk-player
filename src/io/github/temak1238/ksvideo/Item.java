@@ -60,6 +60,11 @@ final class Item {
         return T.s("S" + season + " F" + index, "S" + season + " E" + index);
     }
 
+    /** Plex names seasons in the language of the library, mostly "Season 4". */
+    String seasonName() {
+        return title.equalsIgnoreCase("Season " + index) ? T.s("Staffel ", "Season ") + index : title;
+    }
+
     /** The name for the player and for Home Assistant. */
     String fullTitle() {
         return episode() ? showTitle + " · " + shortNumber() + " · " + title : title;

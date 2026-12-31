@@ -64,6 +64,7 @@ final class Ui {
             quiet.setCornerRadius(px(100));
             quiet.setColor(theme.color("surfaceContainerHigh"));
             v.setBackground(quiet);
+            v.setTextColor(theme.color("onSurface"));
         }
         v.setMaxLines(1);
         v.setEllipsize(TextUtils.TruncateAt.END);

@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "video-player",
   "name": "Video Player",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minAndroidSdk": 24,
   "minAppVersion": "2026.12.29",
   "entryClass": "io.github.temak1238.ksvideo.VideoPlugin",
@@ -33,12 +33,12 @@
     { "id": "stop", "title": "Stop the video" }
   ],
   "settings": [
-    { "key": "videoAllowed", "type": "boolean", "title": "Allow videos", "default": true, "group": "Parental lock",
-      "description": "Off stops a running video and locks the library. Home Assistant has the same switch, for automations. The lock stays after a restart and while Home Assistant is away." },
     { "key": "publishTitle", "type": "boolean", "title": "Show the title in Home Assistant", "default": true, "group": "Home Assistant",
       "description": "Off keeps what is playing out of Home Assistant and its history. The state, such as playing or paused, is still shown." },
     { "key": "duck", "type": "boolean", "title": "Lower the volume for the assistant", "default": true, "group": "Playback",
       "description": "Lowers the video while the voice assistant listens or answers." },
+    { "key": "videoAllowed", "type": "boolean", "title": "Parental lock (set by Home Assistant)", "default": true, "group": "Playback",
+      "visibleWhen": { "key": "duck", "equals": "never" } },
     { "key": "serverUrl", "type": "string", "title": "Server address", "default": "", "group": "Plex server",
       "description": "Found automatically when you sign in. Or enter it before signing in, for example http://192.0.2.10:32400." },
     { "key": "token", "type": "secret", "title": "Plex token", "default": "", "group": "Plex server",

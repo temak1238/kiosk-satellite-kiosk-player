@@ -54,14 +54,17 @@ public final class VideoPlugin implements KioskPlugin {
 
     @Override
     public void configure(Map<String, Object> settings) {
-        boolean before = allowed();
         String account = text("serverUrl") + text("token");
-        this.settings = new HashMap<>(settings);
+        Map<String, Object> next = new HashMap<>(settings);
+        // The settings page never shows the lock. Only Home Assistant changes it, whatever else arrives here.
+        boolean allowed = allowed();
+        boolean tampered = allowed == Boolean.FALSE.equals(next.put("videoAllowed", allowed));
+        this.settings = next;
+        if (tampered) host.updateSettings(Collections.singletonMap("videoAllowed", allowed));
         verified = false;
         boolean accountChanged = !account.equals(text("serverUrl") + text("token"));
         ui(() -> {
-            if (before != allowed()) lockChanged();
-            else if (accountChanged && view != null) view.restart();
+            if (accountChanged && view != null) view.restart();
         });
     }
 
@@ -177,6 +180,12 @@ public final class VideoPlugin implements KioskPlugin {
         host.hideOverlay(OVERLAY);
         publishState("ready", "");
         if (view != null) view.played(p.item);
+    }
+
+    /** Leaves the player and the library, like the X of every Kiosk Satellite view. */
+    void closeAll() {
+        stopPlayback();
+        if (view != null) view.close();
     }
 
     boolean isPlaying(Playback p) {

@@ -2,7 +2,7 @@
 
 A plugin for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) to browse and watch the movies and TV shows on your Plex server, right on your wall panel.
 
-> **Status: early version.** 0.1.0 is being tested on real devices. There is no release yet.
+> **Status: early version.** 0.1.x is being tested on real devices. There is no release yet.
 
 ## Features
 
@@ -37,7 +37,9 @@ An example that locks videos at bedtime. Your entity ID may differ:
         entity_id: switch.kitchen_kiosk_video_allowed
 ```
 
-The lock is stored on the kiosk, so it stays after a restart and while Home Assistant is away. It only covers this plugin, not other apps or the browser. Use Kiosk Mode and roles to keep children out of the settings, and a managed Plex user with an age limit to choose what they can see.
+The lock is stored on the kiosk, so it stays after a restart and while Home Assistant is away. Only Home Assistant can change it. The settings of the plugin have no switch for it on purpose. If Home Assistant is gone for good, remove the plugin and install it again.
+
+The lock only covers this plugin, not other apps or the browser. Turn on Kiosk Mode with a PIN as well: without it, anyone at the kiosk can open the settings and turn off or remove plugins. A managed Plex user with an age limit chooses what children can see.
 
 ## Planned
 
