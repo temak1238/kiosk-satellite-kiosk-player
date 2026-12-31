@@ -96,6 +96,7 @@ final class Playback implements Running {
     private boolean tracksChosen;
     private boolean waitingForPlay;
     private long resumeAt;
+    private final Set<Item.Marker> skipped = new HashSet<>();
     private boolean nextAsked;
     private long nextAt;
     private long lastAwake;
@@ -402,9 +403,44 @@ final class Playback implements Running {
         });
     }
 
-    /** True during the closing credits, when the next episode can already start. */
-    boolean credits() {
-        return !ended && next != null && item.creditsMs > 0 && position() >= item.creditsMs;
+    // Intro and credits
+
+    enum Skip { NOTHING, INTRO, CREDITS, NEXT }
+
+    /** What the button in the corner does right now. */
+    Skip skip() {
+        Item.Marker m = ended || failed || loading ? null : item.markerAt(position());
+        if (m == null) return Skip.NOTHING;
+        if (m.intro) return Skip.INTRO;
+        if (!item.last(m, duration())) return Skip.CREDITS;
+        return next == null ? Skip.NOTHING : Skip.NEXT;
+    }
+
+    void skipNow() {
+        Item.Marker m = item.markerAt(position());
+        if (m == null || ended) return;
+        skipped.add(m);
+        if (skip() == Skip.NEXT) plugin.playNext(this, true);
+        else seek(m.endMs);
+    }
+
+    /** Skips by itself what the settings ask for, each part once. Going back on purpose shows it. */
+    private void skipByItself() {
+        Skip what = skip();
+        boolean wanted = what == Skip.INTRO && plugin.on("skipIntro")
+            || (what == Skip.CREDITS || what == Skip.NEXT) && plugin.on("skipCredits");
+        Item.Marker m = wanted ? item.markerAt(position()) : null;
+        if (m == null || !skipped.add(m)) return;
+        if (what != Skip.NEXT) seek(m.endMs);
+        else if (plugin.flag("autoplayNext")) finished();
+    }
+
+    /** Tells Plex that the episode was watched to the end, credits or not. */
+    void done() {
+        if (ended) return;
+        timeline("stopped", duration());
+        ended = true;
+        if (player != null) player.setPlayWhenReady(false);
     }
 
     private void finished() {
@@ -412,8 +448,7 @@ final class Playback implements Running {
             plugin.stopPlayback();
             return;
         }
-        timeline("stopped");
-        ended = true;
+        done();
         asking = !plugin.mayGoOn();
         if (asking) wantPlay = false;
         nextAt = SystemClock.elapsedRealtime() + COUNTDOWN_MS;
@@ -591,6 +626,11 @@ final class Playback implements Running {
                 lastAwake = now;
                 plugin.host.executeCommand("postponeScreensaver", Collections.emptyMap(), (ok, data, error) -> { });
             }
+            if (moving) skipByItself();
+            if (ended) {
+                plugin.later(this, TICK_MS);
+                return;
+            }
             if (now - lastTimeline >= TIMELINE_MS) timeline(null);
             if (converted != null && now - lastPing >= PING_MS) {
                 lastPing = now;
@@ -610,10 +650,14 @@ final class Playback implements Running {
     };
 
     private void timeline(String forced) {
+        timeline(forced, -1);
+    }
+
+    private void timeline(String forced, long place) {
         if (player == null || server == null || !everReady || ended) return;
         lastTimeline = SystemClock.elapsedRealtime();
         String state = forced != null ? forced : !wantPlay ? "paused" : busy() ? "buffering" : "playing";
-        long at = player.getPlaybackState() == Player.STATE_ENDED ? duration() : position();
+        long at = place >= 0 ? place : player.getPlaybackState() == Player.STATE_ENDED ? duration() : position();
         long length = duration();
         PlexServer s = server;
         String id = session;
@@ -656,7 +700,7 @@ final class Playback implements Running {
         if (released) return;
         if (everReady) {
             timeline("stopped");
-            item.resumeMs = player.getPlaybackState() == Player.STATE_ENDED ? 0 : position();
+            item.resumeMs = ended || player.getPlaybackState() == Player.STATE_ENDED ? 0 : position();
         }
         released = true;
         loads++;

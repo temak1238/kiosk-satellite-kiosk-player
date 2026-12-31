@@ -135,6 +135,8 @@ Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auc
 
 - Nach dem Ende einer Folge bietet eine Karte die nächste an und startet sie nach 10 Sekunden, auch über Staffeln hinweg. Sonderfolgen (Staffel 0) führen nirgends hin.
 - Kennt Plex den Beginn des Abspanns (`Marker`, braucht Plex Pass), erscheint dort schon der Knopf „Nächste Folge“.
+- **Überspringen:** Im Intro und im Abspann erscheint ein Knopf. Folgt nach dem Abspann noch eine Szene, springt er dorthin, sonst zur nächsten Folge. Automatisch nur, wenn eingeschaltet (Intro und Abspann getrennt), und jede Stelle nur einmal, damit Zurückspringen möglich bleibt.
+- Wer im Abspann weitergeht, hat die Folge für Plex ganz gesehen.
 - Bremse: Nach 3 von selbst gestarteten Folgen ohne Berührung fragt der Player „Schaust du noch?“. Zahl einstellbar. Die Sperre gilt vor jeder neuen Folge.
 
 ## Musik und Video

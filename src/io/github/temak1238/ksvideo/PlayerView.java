@@ -41,6 +41,7 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
     private final TextView end;
     private final SeekBar seek;
     private final TextView skip;
+    private Playback.Skip shownSkip = Playback.Skip.NOTHING;
     /** Offers the next episode after the end. */
     private LinearLayout card;
     private TextView cardText;
@@ -132,7 +133,7 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
         controls.addView(bottom, new LayoutParams(-1, -2, Gravity.BOTTOM));
         addView(controls, new LayoutParams(-1, -1));
 
-        skip = ui.button(T.s("Nächste Folge", "Next episode"), true, () -> plugin.playNext(playback, true));
+        skip = ui.button("", true, playback::skipNow);
         skip.setVisibility(GONE);
         LayoutParams slp = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         // Above the row of buttons, which may show at the same time.
@@ -261,7 +262,13 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
             offerNext();
             return;
         }
-        skip.setVisibility(playback.credits() ? VISIBLE : GONE);
+        Playback.Skip what = playback.skip();
+        skip.setVisibility(what == Playback.Skip.NOTHING ? GONE : VISIBLE);
+        if (what != shownSkip) {
+            shownSkip = what;
+            skip.setText(what == Playback.Skip.INTRO ? T.s("Intro überspringen", "Skip intro")
+                : what == Playback.Skip.CREDITS ? T.s("Abspann überspringen", "Skip credits") : T.s("Nächste Folge", "Next episode"));
+        }
         if (playing != shownPlaying) {
             shownPlaying = playing;
             Drawable d = ui.theme.icon(playing ? "mdi:pause" : "mdi:play", "onPrimary");

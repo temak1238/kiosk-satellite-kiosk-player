@@ -297,7 +297,15 @@ public final class PlexTest {
     private static void following() throws Exception {
         PlexServer s = new PlexServer(url, "SERVER", "client");
         Item one = s.details("e11");
-        same(900_000L, one.creditsMs);
+        // A half marker without an end is left out.
+        same(3, one.markers.size());
+        check(one.markerAt(4_000) == null && one.markerAt(5_000).intro && one.markerAt(88_000).intro, "during the intro");
+        check(one.markerAt(89_000) == null, "too late to be worth it");
+        Item.Marker first = one.markerAt(800_000);
+        Item.Marker second = one.markerAt(900_000);
+        check(!first.intro && !one.last(first, one.durationMs), "a scene follows the first credits");
+        check(one.last(second, one.durationMs), "nothing follows the last ones");
+        check(!one.last(one.markerAt(5_000), 90_000), "an intro never ends an episode");
         Item two = s.following(one);
         same("e12", two.key);
         Item three = s.following(two);
@@ -433,8 +441,8 @@ public final class PlexTest {
     private static String episode(String key) {
         String season = key.substring(1, 2);
         return "{'ratingKey':'" + key + "','type':'episode','title':'T','grandparentRatingKey':'show','parentRatingKey':'s" + season
-            + "','parentIndex':" + season + ",'index':" + key.substring(2) + ",'Marker':[{'type':'intro','startTimeOffset':5},"
-            + "{'type':'credits','startTimeOffset':800000},{'type':'credits','startTimeOffset':900000}],"
+            + "','parentIndex':" + season + ",'index':" + key.substring(2) + ",'Marker':[{'type':'intro','startTimeOffset':5000,'endTimeOffset':90000},{'type':'intro','startTimeOffset':5},"
+            + "{'type':'credits','startTimeOffset':800000,'endTimeOffset':820000},{'type':'credits','startTimeOffset':900000,'endTimeOffset':995000}],'duration':1000000,"
             + "'Media':[{'Part':[{'id':3,'key':'/f'}]}]}";
     }
 

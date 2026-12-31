@@ -24,6 +24,16 @@ final class Item {
         String key;
     }
 
+    /** An intro or a stretch of credits that Plex found in the file. */
+    static final class Marker {
+        boolean intro;
+        long startMs;
+        long endMs;
+    }
+
+    /** Credits that end this close to the end of the file have no scene after them. */
+    private static final long TAIL_MS = 10_000;
+
     String key;
     String type;
     String title;
@@ -42,8 +52,7 @@ final class Item {
     /** Where Plex says the user stopped watching. */
     long resumeMs;
     boolean watched;
-    /** Where the closing credits begin, 0 when Plex does not know. */
-    long creditsMs;
+    final List<Marker> markers = new ArrayList<>();
     int childCount;
 
     long partId;
@@ -70,6 +79,17 @@ final class Item {
     /** The name for the player and for Home Assistant. */
     String fullTitle() {
         return episode() ? showTitle + " · " + shortNumber() + " · " + title : title;
+    }
+
+    /** The intro or credits at a place, or null. The last moment does not count, since skipping it gains nothing. */
+    Marker markerAt(long positionMs) {
+        for (Marker m : markers) if (positionMs >= m.startMs && positionMs < m.endMs - 1500) return m;
+        return null;
+    }
+
+    /** Whether the credits run to the end, so nothing is missed by leaving. */
+    boolean last(Marker m, long durationMs) {
+        return !m.intro && durationMs > 0 && m.endMs >= durationMs - TAIL_MS;
     }
 
     /** The chosen track of a type, or null when there is none. */
@@ -130,8 +150,12 @@ final class Item {
         JSONArray markers = m.optJSONArray("Marker");
         for (int i = 0; markers != null && i < markers.length(); i++) {
             JSONObject k = markers.optJSONObject(i);
-            // The last one counts. Earlier ones belong to scenes after the credits.
-            if (k != null && "credits".equals(k.optString("type"))) it.creditsMs = Math.max(it.creditsMs, k.optLong("startTimeOffset"));
+            if (k == null) continue;
+            Marker mark = new Marker();
+            mark.intro = "intro".equals(k.optString("type"));
+            mark.startMs = k.optLong("startTimeOffset");
+            mark.endMs = k.optLong("endTimeOffset");
+            if ((mark.intro || "credits".equals(k.optString("type"))) && mark.endMs > mark.startMs) it.markers.add(mark);
         }
         JSONObject media = first(m.optJSONArray("Media"));
         JSONObject part = media == null ? null : first(media.optJSONArray("Part"));

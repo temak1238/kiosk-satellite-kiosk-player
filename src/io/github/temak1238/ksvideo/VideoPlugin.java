@@ -428,6 +428,7 @@ public final class VideoPlugin implements KioskPlugin {
             return;
         }
         inARow = byHand ? 0 : inARow + 1;
+        p.done();
         Item next = p.next;
         p.release();
         Playback follow = new Playback(this, p.context, next, p.viewer);
@@ -493,6 +494,11 @@ public final class VideoPlugin implements KioskPlugin {
 
     boolean flag(String key) {
         return !Boolean.FALSE.equals(settings.get(key));
+    }
+
+    /** For settings that are off unless somebody turns them on. */
+    boolean on(String key) {
+        return Boolean.TRUE.equals(settings.get(key));
     }
 
     synchronized void save(Map<String, Object> values) {
