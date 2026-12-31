@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "apiVersion": 1,
-  "id": "video-player",
-  "name": "Video Player",
-  "version": "0.1.1",
+  "id": "kiosk-player",
+  "name": "Kiosk Player",
+  "version": "0.1.2",
   "minAndroidSdk": 24,
   "minAppVersion": "2026.12.29",
   "entryClass": "io.github.temak1238.ksvideo.VideoPlugin",
@@ -14,7 +14,7 @@
   "views": [
     {
       "key": "library",
-      "title": "Video",
+      "title": "Kiosk Player",
       "icon": "mdi:movie-open-play",
       "layout": "standard",
       "quickControls": true,

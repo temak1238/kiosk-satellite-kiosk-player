@@ -1,6 +1,6 @@
-# Konzept: Video Player für Kiosk Satellite
+# Konzept: Kiosk Player für Kiosk Satellite
 
-Stand: 2026-12-31, Stufe 0 bestanden, 0.1.0 läuft am Tablet (Mediathek, Vollbild, DTS-Umwandlung, Untertitel, Sperre), 0.1.1 mit Nachbesserungen gebaut.
+Stand: 2026-12-31, Stufe 0 bestanden, 0.1.0 läuft am Tablet (Mediathek, Vollbild, DTS-Umwandlung, Untertitel, Sperre), 0.1.2 mit Nachbesserungen und neuem Namen gebaut.
 
 ## Ziel
 
@@ -15,7 +15,7 @@ Filme und Serien direkt am Kiosk aussuchen und abspielen. Plex ist die erste Que
 | Hauptgeräte | Lenovo Smart Display 8/10 (in Planung), dazu Android-Tablets |
 | Lenovo Smart Clock | Wünschenswert, kein Muss |
 | Repo | Öffentlich, Apache-2.0, damit die Installation über die Plugin-Verwaltung geht |
-| Name | Video Player, Plugin-ID `video-player` (bleibt fest) |
+| Name | Kiosk Player, Plugin-ID `kiosk-player` (bis 0.1.1 „Video Player“, ab dem ersten Release fest) |
 | Weiterschauen | Öffnet zuerst die Detailseite, wie in der Plex-App |
 | Ton und Untertitel | Auswahl aus dem Plex-Konto. Eine Änderung am Kiosk wird dort gespeichert |
 | Sprache | Oberfläche Englisch und Deutsch, README Englisch |

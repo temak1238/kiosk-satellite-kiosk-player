@@ -1,4 +1,4 @@
-# Video Player for Kiosk Satellite
+# Kiosk Player for Kiosk Satellite
 
 A plugin for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) to browse and watch the movies and TV shows on your Plex server, right on your wall panel.
 
