@@ -4,6 +4,7 @@ package io.github.temak1238.ksvideo;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.View;
 import java.io.File;
 import java.io.IOException;
@@ -47,6 +48,17 @@ public final class VideoPlugin implements KioskPlugin {
     private volatile String signInRun;
 
     // Main thread only.
+    private final Music music = new Music(new Music.Control() {
+        @Override public void music(String command) {
+            host.executeCommand("sendspinControl", Collections.singletonMap("command", command), (ok, data, error) -> {
+                if (!ok) log("Music " + command + ": " + error);
+            });
+        }
+
+        @Override public void pauseVideo() {
+            if (playback != null) playback.pause();
+        }
+    });
     BrowseView view;
     private Running playback;
     private YouTube youtube;
@@ -69,7 +81,10 @@ public final class VideoPlugin implements KioskPlugin {
         google.client(text("googleClientId"), text("googleClientSecret"));
         youtube = new YouTube(google);
         if (text("clientId").isEmpty()) save(Collections.singletonMap("clientId", UUID.randomUUID().toString()));
-        for (String e : new String[] {"screensaver.state", "screen.state", "voice.state", "user.state"}) host.subscribe(e);
+        for (String e : new String[] {"screensaver.state", "screen.state", "voice.state", "user.state", "player.state"}) host.subscribe(e);
+        host.executeCommand("getNowPlaying", Collections.emptyMap(), (ok, data, error) -> {
+            if (ok && data instanceof Map) musicState((Map<?, ?>) data);
+        });
         viewer = Viewer.of(settings.get("people"), text("guestUser"), null);
         host.executeCommand("getActiveUser", Collections.emptyMap(), (ok, data, error) -> {
             // An event that came first is newer.
@@ -118,6 +133,10 @@ public final class VideoPlugin implements KioskPlugin {
         }
         if ("ks.user.state".equals(event)) {
             activeUser(payload);
+            return;
+        }
+        if ("ks.player.state".equals(event)) {
+            musicState(payload);
             return;
         }
         if (event.startsWith("settings.")) {
@@ -350,7 +369,18 @@ public final class VideoPlugin implements KioskPlugin {
         entity(() -> host.publishSwitch(SWITCH, T.s("Video erlaubt", "Video allowed"), allowed()));
     }
 
+    private void musicState(Map<?, ?> player) {
+        boolean playing = Boolean.TRUE.equals(player.get("playing"));
+        ui(() -> {
+            if (flag("pauseMusic")) music.music(playing, SystemClock.elapsedRealtime());
+        });
+    }
+
     void publishState(String state, String title) {
+        if (flag("pauseMusic")) {
+            if ("playing".equals(state) || "loading".equals(state)) music.videoPlays(SystemClock.elapsedRealtime());
+            else music.videoPaused();
+        }
         String shown = "ready".equals(state) && !allowed(viewer) ? "locked" : state;
         entity(() -> host.publishTextSensor("video_state", T.s("Video Status", "Video state"), shown));
         String visible = flag("publishTitle") ? title : "";
@@ -410,6 +440,7 @@ public final class VideoPlugin implements KioskPlugin {
         playback = null;
         p.release();
         host.hideOverlay(OVERLAY);
+        music.videoClosed(flag("pauseMusic") && flag("resumeMusic"), SystemClock.elapsedRealtime());
         publishState("ready", "");
         if (view != null && p instanceof Playback && p.viewer() == viewer) view.played(((Playback) p).item);
     }

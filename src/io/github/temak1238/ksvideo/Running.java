@@ -17,6 +17,8 @@ interface Running {
 
     void toggle();
 
+    void pause();
+
     void kioskEvent(String event, Map<String, Object> payload);
 
     void release();

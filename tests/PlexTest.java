@@ -40,6 +40,7 @@ public final class PlexTest {
             playlists();
             timeline();
             recovery();
+            music();
             same("Short", BrowseView.clip(" Short "));
             same("", BrowseView.clip(null));
             Item season = Item.parse(new JSONObject("{'ratingKey':'1','type':'season','title':'Season 4','index':4}"));
@@ -370,6 +371,49 @@ public final class PlexTest {
         r.tick(true, 60_000);
         same(500L, r.next());
         same(6, r.total());
+    }
+
+    private static void music() {
+        List<String> done = new ArrayList<>();
+        Music m = new Music(new Music.Control() {
+            @Override public void music(String command) { done.add(command); }
+            @Override public void pauseVideo() { done.add("pause video"); }
+        });
+        // Music, then a short video: pause once, then go on.
+        m.music(true, 0);
+        m.videoPlays(1_000);
+        m.videoPlays(1_500);
+        m.music(false, 2_000);
+        m.videoClosed(true, 60_000);
+        same(Arrays.asList("pause", "play"), done);
+        // A video without music changes nothing.
+        done.clear();
+        m.music(false, 0);
+        m.videoPlays(0);
+        m.videoClosed(true, 10);
+        same(Arrays.asList(), done);
+        // The music comes back neither after a long movie nor when it is not wanted.
+        for (long end : new long[] {20 * 60_000, 5_000}) {
+            done.clear();
+            m.music(true, 0);
+            m.videoPlays(0);
+            m.music(false, 100);
+            m.videoClosed(end > 5_000, end);
+            same(Arrays.asList("pause"), done);
+        }
+        // Music asked for during a video wins and is left alone afterwards.
+        done.clear();
+        m.videoPlays(0);
+        m.music(true, 10_000);
+        m.videoPaused();
+        m.videoClosed(true, 20_000);
+        same(Arrays.asList("pause video"), done);
+        // Going on with that video pauses the music again. A late "playing" right after that is no new wish.
+        done.clear();
+        m.videoPlays(30_000);
+        m.music(false, 30_100);
+        m.music(true, 30_200);
+        same(Arrays.asList("pause"), done);
     }
 
     private static int googlePolls;

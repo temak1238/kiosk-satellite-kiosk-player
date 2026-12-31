@@ -166,6 +166,11 @@ final class Playback implements Running {
         setPlaying(!wantPlay);
     }
 
+    @Override
+    public void pause() {
+        setPlaying(false);
+    }
+
     private void setPlaying(boolean play) {
         if (wantPlay == play) return;
         wantPlay = play;

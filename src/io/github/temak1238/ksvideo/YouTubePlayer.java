@@ -253,6 +253,11 @@ final class YouTubePlayer implements Running {
     }
 
     @Override
+    public void pause() {
+        script("p.pauseVideo()");
+    }
+
+    @Override
     public void kioskEvent(String event, Map<String, Object> payload) {
         if (released || payload == null) return;
         if ("ks.voice.state".equals(event)) {

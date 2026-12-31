@@ -17,6 +17,7 @@ A plugin for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) to b
 - Full-screen player with audio track, subtitle and quality selection. Your choices are saved in Plex
 - Plays the original file when the device can. Otherwise the server converts only what is needed, such as DTS audio
 - Watch progress goes back to Plex. After a network problem the video goes on at the same place
+- Pauses the music of the kiosk when a video starts and goes on with it afterwards
 - Holds off the screensaver while a video plays and lowers the volume while the voice assistant talks
 - English and German
 

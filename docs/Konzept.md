@@ -131,6 +131,12 @@ Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auc
 - Wechselt der Benutzer während eines Films (z. B. durch Gesichtserkennung), läuft der Film für den weiter, der ihn gestartet hat. Die Mediathek wechselt.
 - Bilder und Listen des vorigen Benutzers werden beim Wechsel verworfen, späte Antworten ebenso.
 
+## Musik und Video
+
+- Startet ein Video, pausiert das Plugin den Player des Kiosks (`sendspinControl`, auch für einen gesteuerten Lautsprecher in Music Assistant). Wer zuletzt startet, gewinnt: Musik während eines Videos pausiert das Video.
+- Wird das Video innerhalb von 15 Minuten geschlossen, geht die Musik weiter. Nach einem langen Film nicht, das käme überraschend.
+- Grenze: Steuert der Kiosk gerade einen Lautsprecher in einem anderen Raum oder eine Gruppe, pausiert die Musik auch dort. Abschaltbar in den Einstellungen.
+
 ## Risiken
 
 | Risiko | Umgang |
