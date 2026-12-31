@@ -113,7 +113,13 @@ final class PlayerView extends FrameLayout implements Playback.Listener {
         row.setGravity(Gravity.CENTER_VERTICAL);
         clock = ui.line("", 14, 400, "onSurface");
         clock.setTextColor(Color.WHITE);
-        row.addView(clock, new LinearLayout.LayoutParams(0, -2, 1));
+        // On a phone held upright the buttons need the whole row.
+        if (context.getResources().getDisplayMetrics().widthPixels < ui.px(480)) {
+            bottom.addView(clock, new LinearLayout.LayoutParams(-1, -2));
+            row.setGravity(Gravity.CENTER);
+        } else {
+            row.addView(clock, new LinearLayout.LayoutParams(0, -2, 1));
+        }
         row.addView(ui.button(T.s("Ton", "Audio"), false, () -> tracks(Item.AUDIO)), Ui.at(-2, -2, ui.px(8), 0));
         row.addView(ui.button(T.s("Untertitel", "Subtitles"), false, () -> tracks(Item.SUBTITLE)), Ui.at(-2, -2, ui.px(8), 0));
         row.addView(ui.button(T.s("Qualität", "Quality"), false, this::quality), Ui.at(-2, -2, ui.px(8), 0));

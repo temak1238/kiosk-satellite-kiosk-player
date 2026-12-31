@@ -35,9 +35,11 @@ public final class VideoPlugin implements KioskPlugin {
     private volatile Map<String, Object> settings = Collections.emptyMap();
     private volatile boolean verified;
     private volatile boolean stopped;
-    /** The person active on the kiosk, empty for a guest, null while unknown. */
+    /** The person active on the kiosk, as {@link Viewer#of} takes it. */
     private volatile String person;
-    volatile Viewer viewer = Viewer.of(null, null);
+    /** Name of the active kiosk user. */
+    volatile String userName = "";
+    volatile Viewer viewer = Viewer.of(null, "", null);
     /** The press of the sign-in button that is still going, or null. */
     private volatile String signInRun;
 
@@ -54,7 +56,7 @@ public final class VideoPlugin implements KioskPlugin {
         images = new Images(this);
         if (text("clientId").isEmpty()) save(Collections.singletonMap("clientId", UUID.randomUUID().toString()));
         for (String e : new String[] {"screensaver.state", "screen.state", "voice.state", "user.state"}) host.subscribe(e);
-        viewer = Viewer.of(settings.get("people"), null);
+        viewer = Viewer.of(settings.get("people"), text("guestUser"), null);
         host.executeCommand("getActiveUser", Collections.emptyMap(), (ok, data, error) -> {
             // An event that came first is newer.
             if (person == null) activeUser(ok && data instanceof Map ? (Map<?, ?>) data : Collections.emptyMap());
@@ -134,13 +136,20 @@ public final class VideoPlugin implements KioskPlugin {
     // Who watches
 
     private void activeUser(Map<?, ?> user) {
-        Object entity = Boolean.TRUE.equals(user.get("isGuest")) ? null : user.get("personEntity");
+        Object entity = Boolean.TRUE.equals(user.get("isGuest")) ? Viewer.GUEST : user.get("personEntity");
+        Object name = user.get("name");
+        userName = name == null ? "" : name.toString().trim();
         person = entity == null ? "" : entity.toString().trim();
-        ui(() -> updateViewer(false));
+        ui(() -> {
+            Viewer before = viewer;
+            updateViewer(false);
+            // Two people can share a Plex user. Only the name in the header changes then.
+            if (viewer == before && view != null) view.nameChanged();
+        });
     }
 
     private void updateViewer(boolean always) {
-        Viewer next = Viewer.of(settings.get("people"), person);
+        Viewer next = Viewer.of(settings.get("people"), text("guestUser"), person);
         if (!always && next.same(viewer)) return;
         viewer = next;
         images.clear();
@@ -156,7 +165,9 @@ public final class VideoPlugin implements KioskPlugin {
             boolean ask = false;
             try {
                 if (v.kind == Viewer.Kind.USER && v.token == null) {
-                    v.token = account().userToken(accountToken(), v.plexUser, pin, text("machineId"));
+                    PlexAccount.HomeUser u = account().userAccess(accountToken(), v.plexUser, pin, text("machineId"));
+                    v.name = u.name;
+                    v.token = u.token;
                 }
             } catch (PlexAccount.PinException e) {
                 ask = !e.wrong;
@@ -172,6 +183,13 @@ public final class VideoPlugin implements KioskPlugin {
                 if (first) askPin.run();
                 else done.result(text == null, text);
             });
+        });
+    }
+
+    /** Opens the profile switcher of Kiosk Satellite, which also asks for the PIN of a profile. */
+    void switchUser() {
+        host.executeCommand("openKioskLink", Collections.singletonMap("url", "ks://users"), (ok, data, error) -> {
+            if (!ok) log("Profile switcher: " + error);
         });
     }
 
@@ -192,7 +210,8 @@ public final class VideoPlugin implements KioskPlugin {
             background(() -> signInFromSettings(run));
         } else if ("settings.cancel".equals(event)) {
             if (run.equals(signInRun)) signInRun = null;
-        } else if ("settings.choices".equals(event) && "people.plexUser".equals(payload.get("key"))) {
+        } else if ("settings.choices".equals(event) && ("people.plexUser".equals(payload.get("key"))
+                || "guestUser".equals(payload.get("key")))) {
             background(() -> listPlexUsers(run));
         }
     }
@@ -212,6 +231,9 @@ public final class VideoPlugin implements KioskPlugin {
                 names.add(name.substring(0, Math.min(name.length(), 80)));
             }
             host.setSettingChoices("people.plexUser", ids.toArray(new String[0]), names.toArray(new String[0]));
+            ids.add(0, Viewer.NONE);
+            names.add(0, T.s("Keine Videos", "No videos"));
+            host.setSettingChoices("guestUser", ids.toArray(new String[0]), names.toArray(new String[0]));
             host.setupResult(run, "success", T.s("Gefunden: ", "Found: ") + users.size());
         } catch (IOException e) {
             boolean refused = e instanceof PlexHttp.StatusException && ((PlexHttp.StatusException) e).code < 500;

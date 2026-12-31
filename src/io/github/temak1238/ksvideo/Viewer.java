@@ -20,6 +20,11 @@ final class Viewer {
         UNKNOWN
     }
 
+    /** Stands for the Guest profile, where others have their person entity. */
+    static final String GUEST = "guest";
+    /** The choice "No videos" for guests. */
+    static final String NONE = "none";
+
     final Kind kind;
     /** Plex Home user ID, only for {@link Kind#USER}. */
     final String plexUser;
@@ -27,6 +32,8 @@ final class Viewer {
     final boolean locks;
     /** Access to the server as this Plex user. Null until it was fetched, never saved. */
     volatile String token;
+    /** Name of the Plex user, known together with the token. */
+    volatile String name;
 
     private Viewer(Kind kind, String plexUser, boolean locks) {
         this.kind = kind;
@@ -36,12 +43,19 @@ final class Viewer {
 
     /**
      * @param rows the "people" setting
-     * @param person the active person entity, empty for a user without one or a guest, null while unknown
+     * @param guestUser the "guestUser" setting: a Plex user, {@link #NONE} or empty when nothing was chosen
+     * @param person the active person entity, {@link #GUEST}, empty for a user without a person, null while unknown
      */
-    static Viewer of(Object rows, String person) {
+    static Viewer of(Object rows, String guestUser, String person) {
         List<?> people = rows instanceof List ? (List<?>) rows : null;
-        if (people == null || people.isEmpty()) return new Viewer(Kind.ACCOUNT, "", true);
+        boolean nobodyAssigned = people == null || people.isEmpty();
+        if (nobodyAssigned && guestUser.isEmpty()) return new Viewer(Kind.ACCOUNT, "", true);
         if (person == null) return new Viewer(Kind.UNKNOWN, "", true);
+        if (GUEST.equals(person)) {
+            return guestUser.isEmpty() || NONE.equals(guestUser) ? new Viewer(Kind.NOBODY, "", true)
+                : new Viewer(Kind.USER, guestUser, true);
+        }
+        if (nobodyAssigned) return new Viewer(Kind.ACCOUNT, "", true);
         for (Object o : people) {
             if (!(o instanceof Map)) continue;
             Map<?, ?> row = (Map<?, ?>) o;

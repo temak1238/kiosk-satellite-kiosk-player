@@ -56,12 +56,17 @@ final class BrowseView extends FrameLayout {
             v.restart();
         }
 
+        @Override public void onLayoutChanged(View view, KsViewContext shell) {
+            ((BrowseView) view).layoutChanged();
+        }
+
         @Override public void onTabSelected(View view, String tabId) {
             ((BrowseView) view).tab(tabId);
         }
 
         @Override public void onAction(View view, String actionId) {
-            ((BrowseView) view).search();
+            if ("user".equals(actionId)) ((BrowseView) view).plugin.switchUser();
+            else ((BrowseView) view).search();
         }
 
         @Override public boolean onBack(View view) {
@@ -140,15 +145,46 @@ final class BrowseView extends FrameLayout {
     }
 
     private void header(String trail, boolean canGoBack) {
-        KsViewHeader h = KsViewHeader.create().trail(clip(trail)).canGoBack(canGoBack);
+        String path = trail;
+        // Upright screens only show the icon of the user button, so the name goes beside the title there.
+        if (path == null && KsViewContext.LAYOUT_NARROW.equals(shell.layoutClass())) path = libraryOwner();
+        KsViewHeader h = KsViewHeader.create().trail(clip(path)).canGoBack(canGoBack);
         if (canGoBack || !ready()) {
             h.clearTabs().clearActions();
+            if (!canGoBack && plugin.signedIn()) userButton(h);
         } else {
             h.addTab("home", T.s("Start", "Home"), "mdi:home-outline").addTab("movies", T.s("Filme", "Movies"), "mdi:movie-outline")
                 .addTab("shows", T.s("Serien", "Shows"), "mdi:television-classic").activeTab(tab)
                 .addAction("search", T.s("Suche", "Search"), "mdi:magnify", false);
+            userButton(h);
         }
         shell.setHeader(h);
+    }
+
+    /** Shows whose library this is. Left out while everyone shares the signed-in account. */
+    private void userButton(KsViewHeader h) {
+        String name = libraryOwner();
+        if (name == null) return;
+        // Kiosk Satellite refuses labels that are empty or over 32 characters.
+        if (name.length() > 24) name = name.substring(0, 23).trim() + "…";
+        h.addAction("user", name.isEmpty() ? T.s("Benutzer", "User") : name, "mdi:account-circle", false);
+    }
+
+    /** The Plex user on screen, or the kiosk user while there is none. Null when everyone shares one account. */
+    private String libraryOwner() {
+        Viewer v = plugin.viewer;
+        if (v.kind == Viewer.Kind.ACCOUNT || v.kind == Viewer.Kind.UNKNOWN) return null;
+        return v.name != null ? v.name : plugin.userName;
+    }
+
+    /** The kiosk was turned or its UI scale changed. */
+    private void layoutChanged() {
+        if (below.isEmpty()) header(null, false);
+        if (detail != null && detail.data != null) detail.render();
+    }
+
+    void nameChanged() {
+        if (below.isEmpty()) header(null, false);
     }
 
     /** Kiosk Satellite refuses a header text over 40 characters and would stop the plugin. */
@@ -241,8 +277,8 @@ final class BrowseView extends FrameLayout {
 
     private void nobody() {
         show(note("mdi:account-question-outline", T.s("Für dich ist kein Plex-Benutzer eingerichtet",
-            "No Plex user is set up for you"), T.s("Wechsle oben links den Benutzer oder ordne die Person in den Einstellungen des Plugins zu.",
-            "Switch the user at the top left, or assign this person in the settings of the plugin."), null, null));
+            "No Plex user is set up for you"), T.s("Wechsle oben rechts den Benutzer oder ordne ihn in den Einstellungen des Plugins zu.",
+            "Switch the user at the top right, or assign this one in the settings of the plugin."), null, null));
     }
 
     /** Signs in as the Plex user of the active person and asks for the PIN when there is one. */
@@ -712,7 +748,9 @@ final class BrowseView extends FrameLayout {
 
             ScrollView scroll = new ScrollView(getContext());
             LinearLayout c = column(scroll);
-            boolean narrow = KsViewContext.LAYOUT_NARROW.equals(shell.layoutClass());
+            // A phone has no room beside the text, an upright tablet has.
+            boolean narrow = KsViewContext.LAYOUT_NARROW.equals(shell.layoutClass())
+                && BrowseView.this.getWidth() > 0 && BrowseView.this.getWidth() < ui.px(480);
             boolean small = !KsViewContext.LAYOUT_ROOMY.equals(shell.layoutClass());
             LinearLayout top = ui.box(false);
             if (!narrow) {

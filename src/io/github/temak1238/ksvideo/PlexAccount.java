@@ -30,6 +30,8 @@ final class PlexAccount {
         String id;
         String name;
         boolean pin;
+        /** Access to the server, only after {@link #userAccess}. */
+        String token;
     }
 
     /** The Plex user has a PIN and none or a wrong one was given. */
@@ -107,7 +109,7 @@ final class PlexAccount {
      *
      * @param pin null when none was entered
      */
-    String userToken(String accountToken, String userId, String pin, String machineId) throws IOException {
+    HomeUser userAccess(String accountToken, String userId, String pin, String machineId) throws IOException {
         HomeUser user = null;
         for (HomeUser u : homeUsers(accountToken)) if (u.id.equals(userId)) user = u;
         if (user == null) {
@@ -128,7 +130,8 @@ final class PlexAccount {
         for (int i = 0; i < list.length(); i++) {
             JSONObject r = list.optJSONObject(i);
             if (r != null && machineId.equals(r.optString("clientIdentifier")) && !r.optString("accessToken").isEmpty()) {
-                return r.optString("accessToken");
+                user.token = r.optString("accessToken");
+                return user;
             }
         }
         throw new IOException(T.s("Dieser Plex-Benutzer darf den Server nicht nutzen", "This Plex user may not use the server"));

@@ -27,10 +27,11 @@ With a Plex Home, every person can see their own library, progress and age limit
 1. In Kiosk Satellite, link each user to their Home Assistant person under **Settings > Users & Roles**.
 2. Open the settings of the plugin and press **Sign in**. Use the main account of your Plex Home.
 3. Under **People**, add a row for each person and pick their Plex user. Several people can share one.
+4. Pick a Plex user for **Guest**, or leave guests without videos.
 
-When another user becomes active on the kiosk, the library changes with them. A video that already plays goes on for the person who started it. If the Plex user has a PIN, the plugin asks for it after each change and never saves it.
+The name at the top right shows whose library is open. Tap it to switch the user. When another user becomes active on the kiosk, the library changes with them. A video that already plays goes on for the person who started it. If the Plex user has a PIN, the plugin asks for it after each change and never saves it.
 
-While the list is empty, everyone uses the signed-in account. **Once it has a row, everyone who is not in it, guests included, sees no videos.** Turn off **Parental lock applies** for adults, so they can watch while videos are locked.
+While the list is empty, everyone uses the signed-in account. **Once it has a row, everyone who is not in it sees no videos.** The same goes for guests without a Plex user. Turn off **Parental lock applies** for adults, so they can watch while videos are locked.
 
 Give the profiles of adults a PIN in Kiosk Satellite or in Plex. Otherwise a child can switch to them on the kiosk.
 

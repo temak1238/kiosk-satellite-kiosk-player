@@ -32,7 +32,7 @@ Filme und Serien direkt am Kiosk aussuchen und abspielen. Plex ist die erste Que
 | Gerät | Annahme | Folge |
 |---|---|---|
 | Lenovo Smart Display 8/10 | LineageOS 18.1 (Android 11), laut Image-Projekt Hardware-Dekodierung bis 1080p | Grenze 1080p, wenig Speicher: kein großer Zwischenspeicher |
-| Android-Tablets | je nach Modell, auch hochkant | Raster passt sich der Breite an |
+| Android-Tablets | je nach Modell, auch hochkant | Raster passt sich der Breite an, Benutzername steht hochkant neben dem Titel, Film füllt die Breite mit Rand oben und unten |
 | Lenovo Smart Clock | sehr kleines Bild, schwacher Prozessor | Eigene kompakte Ansicht, niedrige Auflösung, erst nach Messung |
 
 Was ein Gerät dekodieren kann, wird zur Laufzeit abgefragt und nicht je Modell hinterlegt.
@@ -114,6 +114,8 @@ Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auc
 
 **Verhalten**
 
+- Gast ist keine Person in Home Assistant und hat deshalb eine eigene Auswahl: ein Plex-Benutzer oder „Keine Videos“. Die Sperre gilt für Gäste immer.
+- Oben rechts steht, wessen Mediathek offen ist. Antippen öffnet den Benutzerwechsel von Kiosk Satellite.
 - Ohne eine einzige Zuordnung bleibt alles wie bisher, der angemeldete Benutzer gilt für alle.
 - Sobald es eine Zuordnung gibt, sehen nicht zugeordnete Benutzer und Gäste nichts. Nie auf das Hauptkonto zurückfallen, sonst sähen Kinder dessen Inhalte.
 - Eine gemeinsame Tablet-Person ohne eigenes Profil bekommt am besten den Kinder-Benutzer.

@@ -80,21 +80,22 @@ public final class PlexTest {
         same(2, users.size());
         same("Children", users.get(0).name);
         check(!users.get(0).pin && users.get(1).pin, "who has a PIN");
-        same("SERVER", a.userToken("ACCOUNT", "kid", null, "mine"));
+        same("SERVER", a.userAccess("ACCOUNT", "kid", null, "mine").token);
+        same("Children", a.userAccess("ACCOUNT", "kid", null, "mine").name);
         requests.clear();
         for (String pin : new String[] {null, "0000"}) {
             try {
-                a.userToken("ACCOUNT", "adult", pin, "mine");
+                a.userAccess("ACCOUNT", "adult", pin, "mine");
                 check(false, "needs the right PIN");
             } catch (PlexAccount.PinException e) {
                 same(pin != null, e.wrong);
             }
         }
         check(requests.stream().filter(r -> r.contains("/switch")).count() == 1, "no switch without a PIN");
-        same("SERVER", a.userToken("ACCOUNT", "adult", "1234", "mine"));
+        same("SERVER", a.userAccess("ACCOUNT", "adult", "1234", "mine").token);
         for (String[] bad : new String[][] {{"gone", "mine"}, {"kid", "elsewhere"}}) {
             try {
-                a.userToken("ACCOUNT", bad[0], null, bad[1]);
+                a.userAccess("ACCOUNT", bad[0], null, bad[1]);
                 check(false, "must fail for " + bad[0]);
             } catch (PlexAccount.PinException e) {
                 check(false, "not a PIN problem");
@@ -113,22 +114,29 @@ public final class PlexTest {
     }
 
     private static void viewers() {
-        same(Viewer.Kind.ACCOUNT, Viewer.of(null, "person.a").kind);
-        same(Viewer.Kind.ACCOUNT, Viewer.of(new ArrayList<>(), null).kind);
+        same(Viewer.Kind.ACCOUNT, Viewer.of(null, "", "person.a").kind);
+        same(Viewer.Kind.ACCOUNT, Viewer.of(new ArrayList<>(), "", null).kind);
         List<Object> rows = Arrays.asList(row("person.child", "kid", true), row("person.adult", "adult", false),
             row("person.second_child", "kid", null), row("", "adult", false), row("person.half", "", false));
-        Viewer child = Viewer.of(rows, "person.child");
+        Viewer child = Viewer.of(rows, "", "person.child");
         same("kid", child.plexUser);
-        check(child.locks && Viewer.of(rows, "person.second_child").locks, "the lock counts for children");
-        check(child.same(Viewer.of(rows, "person.second_child")), "both share one Plex user");
-        check(!Viewer.of(rows, "person.adult").locks, "but not for adults");
-        same(Viewer.Kind.UNKNOWN, Viewer.of(rows, null).kind);
+        check(child.locks && Viewer.of(rows, "", "person.second_child").locks, "the lock counts for children");
+        check(child.same(Viewer.of(rows, "", "person.second_child")), "both share one Plex user");
+        check(!Viewer.of(rows, "", "person.adult").locks, "but not for adults");
+        same(Viewer.Kind.UNKNOWN, Viewer.of(rows, "", null).kind);
         // Guests, unknown people and half-filled rows never reach the main account.
-        for (String who : new String[] {"", "person.other", "person.half"}) {
-            same(Viewer.Kind.NOBODY, Viewer.of(rows, who).kind);
-            check(Viewer.of(rows, who).locks, "locked for " + who);
+        for (String who : new String[] {"", "person.other", "person.half", Viewer.GUEST}) {
+            same(Viewer.Kind.NOBODY, Viewer.of(rows, "", who).kind);
+            check(Viewer.of(rows, "", who).locks, "locked for " + who);
         }
-        same(Viewer.Kind.NOBODY, Viewer.of(Arrays.asList(row("", "", null)), "person.adult").kind);
+        // A guest gets exactly what was chosen, always with the lock.
+        same("kid", Viewer.of(rows, "kid", Viewer.GUEST).plexUser);
+        check(Viewer.of(rows, "adult", Viewer.GUEST).locks, "the lock counts for guests");
+        same(Viewer.Kind.NOBODY, Viewer.of(rows, Viewer.NONE, Viewer.GUEST).kind);
+        same(Viewer.Kind.NOBODY, Viewer.of(null, Viewer.NONE, Viewer.GUEST).kind);
+        same(Viewer.Kind.NOBODY, Viewer.of(rows, "kid", "").kind);
+        same(Viewer.Kind.ACCOUNT, Viewer.of(null, "kid", "person.adult").kind);
+        same(Viewer.Kind.NOBODY, Viewer.of(Arrays.asList(row("", "", null)), "", "person.adult").kind);
     }
 
     private static void library() throws Exception {
