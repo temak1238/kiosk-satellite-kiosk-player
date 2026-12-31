@@ -164,7 +164,7 @@ Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auc
 3. **0.3:** YouTube mit freigegebenen Kanälen (veröffentlicht, Test am Gerät offen).
 4. **0.4:** Google-Anmeldung für YouTube (gebaut, Test am Gerät offen).
 5. **0.6:** Vorwarnung vor der Sperre (gebaut, Test am Gerät offen).
-6. **Danach:** Start eines Titels aus Home Assistant.
+6. **Danach, vielleicht:** Titel per Sprache starten. Kein Start über Home-Assistant-Knöpfe und kein Entfernen aus „Weiterschauen“ (entschieden am 2026-12-31): Das Plugin bleibt ein einfacher Player zur Wiedergabe.
 7. **Jellyfin**, falls gewünscht.
 8. **Später:** Aufnahme bei den Community-Plugins, Smart Clock.
 
@@ -195,6 +195,6 @@ Erstes Ergebnis: Media3 1.5.1 mit HLS braucht verkleinert rund 0,5 MB im Paket (
 
 ## Offen
 
-- Icon für die Community-Plugins.
+- Bildschirmfotos für die Community-Plugins, ohne fremde Filmplakate und ohne die eigene Mediathek (Icon seit 0.6.1, gezeichnet von `tools/icon.ps1`).
 - Eingebettete Untertitel werden bei Umwandlung ins Bild gerechnet, das kostet Serverleistung.
 - Test auf den Lenovo-Displays, sobald sie da sind.

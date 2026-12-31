@@ -135,6 +135,7 @@ def main():
             if name == 'NOTICE':
                 name = 'assets/NOTICE'
             add(archive, name, data)
+        add(archive, f"assets/{manifest['icon']}", (ROOT / 'assets' / manifest['icon']).read_bytes())
     if package.stat().st_size > LIMIT:
         raise SystemExit('Package exceeds 4 MB')
     digest = hashlib.sha256(package.read_bytes()).hexdigest()

@@ -1,3 +1,5 @@
+<img src="assets/icon.png" alt="" width="96" height="96">
+
 # Kiosk Player for Kiosk Satellite
 
 A plugin for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) to browse and watch the movies and TV shows on your Plex server and the YouTube channels you choose, right on your wall panel.
