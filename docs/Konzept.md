@@ -93,6 +93,33 @@ Verhalten der Sperre:
 
 Grenzen: Der Schalter sperrt nur dieses Plugin, nicht andere Apps oder den Browser am Kiosk. Wer an die Einstellungen kommt, kann ihn umgehen, deshalb gehören Kioskmodus und Rollen dazu (Rechte für Plugin-Ansichten je Rolle gibt es in Kiosk Satellite schon). Welche Filme ein Kind sieht, regelt am besten ein eigener verwalteter Plex-Benutzer mit Altersgrenze.
 
+## Plex-Benutzer je Kiosk-Benutzer
+
+Ein Plex-Konto kann mehrere Home-Benutzer haben, jeder mit eigenem Verlauf, eigenen Mediatheken und Altersgrenze. Der Kiosk Player soll den nehmen, der zum aktiven Kiosk-Benutzer gehört.
+
+**Grundlage**
+
+- Kiosk Satellite meldet den aktiven Benutzer (`getActiveUser`, Ereignis `user.state`) samt seiner Person aus Home Assistant. Eine Liste aller Kiosk-Benutzer bekommen Plugins nicht.
+- Plex liefert die Home-Benutzer des Kontos und beim Wechsel einen eigenen Zugang je Benutzer. Dafür braucht das Plugin den Zugang zum Konto, bisher speichert es nur den zum Server. Eine neue Anmeldung ist also einmal nötig.
+
+**Zuordnung** als Liste in den Einstellungen, eine Zeile je Person:
+
+| Feld | Art |
+|---|---|
+| Person | Auswahl aus den Personen in Home Assistant |
+| Plex-Benutzer | Auswahl, die das Plugin aus dem Plex-Konto füllt |
+| Sperre gilt | Ob „Video erlaubt“ für diese Person wirkt, Vorgabe an |
+
+Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auch Fortschritt und „Weiterschauen“.
+
+**Verhalten** (Vorschlag, noch nicht entschieden)
+
+- Ohne eine einzige Zuordnung bleibt alles wie bisher, der angemeldete Benutzer gilt für alle.
+- Sobald es eine Zuordnung gibt, sehen nicht zugeordnete Benutzer und Gäste nichts. Nie auf das Hauptkonto zurückfallen, sonst sähen Kinder dessen Inhalte.
+- Hat ein Plex-Benutzer eine PIN, fragt das Plugin sie nach dem Wechsel ab und speichert sie nicht.
+- Wechselt der Benutzer während eines Films (z. B. durch Gesichtserkennung), läuft der Film für den weiter, der ihn gestartet hat. Die Mediathek wechselt.
+- Bilder und Listen des vorigen Benutzers werden beim Wechsel verworfen, späte Antworten ebenso.
+
 ## Risiken
 
 | Risiko | Umgang |
@@ -107,9 +134,9 @@ Grenzen: Der Schalter sperrt nur dieses Plugin, nicht andere Apps oder den Brows
 
 0. **Machbarkeit:** Ein Plex-Film direkt und umgewandelt, Paketgröße, Bildschirmschoner, Wakeword. Test auf einem vorhandenen Tablet.
 1. **0.1 Plex:** Anmeldung, Weiterschauen, Bibliotheken, Details, Suche, Player, Fortschritt, dazu Kindersicherung und Status für Home Assistant.
-2. **0.2:** Start eines Titels aus Home Assistant, nächste Folge automatisch, Vorwarnung vor der Sperre (falls gewünscht).
-3. **0.3 Jellyfin.**
-4. **0.4 YouTube.**
+2. **0.2:** Plex-Benutzer je Kiosk-Benutzer.
+3. **0.3:** Start eines Titels aus Home Assistant, nächste Folge automatisch, Vorwarnung vor der Sperre (falls gewünscht).
+4. **0.4 Jellyfin oder YouTube**, Reihenfolge offen.
 5. **Danach:** Aufnahme bei den Community-Plugins, Smart Clock.
 
 ## Stufe 0: Testablauf
