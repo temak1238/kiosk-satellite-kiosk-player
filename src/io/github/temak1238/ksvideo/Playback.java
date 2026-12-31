@@ -60,6 +60,8 @@ final class Playback {
     private static final Set<String> REFUSED_AUDIO = Collections.synchronizedSet(new HashSet<>());
 
     final Item item;
+    /** Who started it. The video goes on for them when the kiosk user changes. */
+    final Viewer viewer;
     final Plan plan = new Plan();
     /** Shown over the picture when set. */
     String problem = "";
@@ -95,6 +97,7 @@ final class Playback {
     Playback(VideoPlugin plugin, Context context, Item item) {
         this.plugin = plugin;
         this.context = context;
+        viewer = plugin.viewer;
         this.item = item;
         Item.Stream audio = item.selected(Item.AUDIO);
         plan.badAudio = audio != null && REFUSED_AUDIO.contains(audio.codec);
@@ -192,7 +195,7 @@ final class Playback {
         loads++;
         if (player != null) player.stop();
         changed();
-        plugin.fetch(s -> {
+        plugin.fetch(viewer, s -> {
             s.selectStream(item, type, id);
             return true;
         }, (ok, error) -> {
@@ -217,7 +220,7 @@ final class Playback {
         plugin.background(() -> {
             if (old != null) oldServer.stopConversion(old.session);
             try {
-                PlexServer s = plugin.server();
+                PlexServer s = plugin.server(viewer);
                 PlexServer.Converted c = direct ? null : s.convert(item, plan, fromMs, plugin::log);
                 // Not plugin.ui: a conversion must also be ended when the plugin stops meanwhile.
                 plugin.main.post(() -> plugin.guard(() -> {

@@ -1,6 +1,6 @@
 # Konzept: Kiosk Player für Kiosk Satellite
 
-Stand: 2026-12-31, Stufe 0 bestanden, 0.1.0 läuft am Tablet (Mediathek, Vollbild, DTS-Umwandlung, Untertitel, Sperre), 0.1.2 mit Nachbesserungen und neuem Namen gebaut.
+Stand: 2026-12-31, Stufe 0 bestanden, 0.1.0 läuft am Tablet (Mediathek, Vollbild, DTS-Umwandlung, Untertitel, Sperre), 0.1.3 veröffentlicht, 0.2.0 (Plex-Benutzer je Person) gebaut, Test am Gerät offen.
 
 ## Ziel
 
@@ -112,10 +112,13 @@ Ein Plex-Konto kann mehrere Home-Benutzer haben, jeder mit eigenem Verlauf, eige
 
 Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auch Fortschritt und „Weiterschauen“.
 
-**Verhalten** (Vorschlag, noch nicht entschieden)
+**Verhalten**
 
 - Ohne eine einzige Zuordnung bleibt alles wie bisher, der angemeldete Benutzer gilt für alle.
 - Sobald es eine Zuordnung gibt, sehen nicht zugeordnete Benutzer und Gäste nichts. Nie auf das Hauptkonto zurückfallen, sonst sähen Kinder dessen Inhalte.
+- Eine gemeinsame Tablet-Person ohne eigenes Profil bekommt am besten den Kinder-Benutzer.
+- Wichtig: Kann ein Kind am Kiosk einfach zum Profil eines Erwachsenen wechseln, hilft die Zuordnung nichts. Die Profile der Erwachsenen brauchen eine PIN in Kiosk Satellite oder in Plex.
+- Der Wechsel braucht plex.tv, also Internet. Ohne Zuordnung reicht das Heimnetz.
 - Hat ein Plex-Benutzer eine PIN, fragt das Plugin sie nach dem Wechsel ab und speichert sie nicht.
 - Wechselt der Benutzer während eines Films (z. B. durch Gesichtserkennung), läuft der Film für den weiter, der ihn gestartet hat. Die Mediathek wechselt.
 - Bilder und Listen des vorigen Benutzers werden beim Wechsel verworfen, späte Antworten ebenso.

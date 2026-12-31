@@ -21,8 +21,25 @@ final class PlexAccount {
     static final class Choice {
         String url;
         String token;
+        String accountToken;
         String machineId;
         String name;
+    }
+
+    static final class HomeUser {
+        String id;
+        String name;
+        boolean pin;
+    }
+
+    /** The Plex user has a PIN and none or a wrong one was given. */
+    static final class PinException extends IOException {
+        final boolean wrong;
+
+        PinException(boolean wrong) {
+            super(wrong ? T.s("Die PIN stimmt nicht", "The PIN is wrong") : T.s("PIN nötig", "PIN needed"));
+            this.wrong = wrong;
+        }
     }
 
     private final String base;
@@ -54,13 +71,70 @@ final class PlexAccount {
      * check runs without a token, so the token never goes to a device that only happens to use the same address.
      */
     Choice findServer(String accountToken, String wantedUrl) throws IOException {
-        JSONArray list;
+        Choice c = findServer(resources(accountToken), wantedUrl);
+        c.accountToken = accountToken;
+        return c;
+    }
+
+    private JSONArray resources(String accountToken) throws IOException {
         try {
-            list = new JSONArray(PlexHttp.text("GET", base + "/api/v2/resources?includeHttps=1&includeRelay=0",
+            return new JSONArray(PlexHttp.text("GET", base + "/api/v2/resources?includeHttps=1&includeRelay=0",
                 PlexHttp.headers(clientId, accountToken), "application/json", 10000));
         } catch (JSONException e) {
             throw new IOException("Unexpected response from plex.tv");
         }
+    }
+
+    /** The users of the account's Plex Home. */
+    List<HomeUser> homeUsers(String accountToken) throws IOException {
+        JSONArray list = PlexHttp.json("GET", base + "/api/v2/home/users", PlexHttp.headers(clientId, accountToken), 10000)
+            .optJSONArray("users");
+        List<HomeUser> out = new ArrayList<>();
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o == null || o.optString("uuid").isEmpty()) continue;
+            HomeUser u = new HomeUser();
+            u.id = o.optString("uuid");
+            u.name = o.optString("title");
+            u.pin = o.optBoolean("protected");
+            out.add(u);
+        }
+        return out;
+    }
+
+    /**
+     * Access to one server as a user of the Plex Home, with that user's libraries and limits.
+     *
+     * @param pin null when none was entered
+     */
+    String userToken(String accountToken, String userId, String pin, String machineId) throws IOException {
+        HomeUser user = null;
+        for (HomeUser u : homeUsers(accountToken)) if (u.id.equals(userId)) user = u;
+        if (user == null) {
+            throw new IOException(T.s("Diesen Plex-Benutzer gibt es nicht mehr", "This Plex user no longer exists"));
+        }
+        if (user.pin && pin == null) throw new PinException(false);
+        String token;
+        try {
+            token = PlexHttp.json("POST", base + "/api/v2/home/users/" + PlexHttp.encode(userId) + "/switch"
+                + (pin == null ? "" : "?pin=" + PlexHttp.encode(pin)), PlexHttp.headers(clientId, accountToken), 10000)
+                .optString("authToken");
+        } catch (PlexHttp.StatusException e) {
+            if (user.pin && e.code >= 400 && e.code < 500 && e.code != 429) throw new PinException(true);
+            throw e;
+        }
+        if (token.isEmpty() || "null".equals(token)) throw new IOException("plex.tv sent no access for this user");
+        JSONArray list = resources(token);
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject r = list.optJSONObject(i);
+            if (r != null && machineId.equals(r.optString("clientIdentifier")) && !r.optString("accessToken").isEmpty()) {
+                return r.optString("accessToken");
+            }
+        }
+        throw new IOException(T.s("Dieser Plex-Benutzer darf den Server nicht nutzen", "This Plex user may not use the server"));
+    }
+
+    private Choice findServer(JSONArray list, String wantedUrl) throws IOException {
         String wantedId = wantedUrl.isEmpty() ? null : identity(wantedUrl, clientId);
         if (!wantedUrl.isEmpty() && wantedId == null) throw new IOException("No Plex server at " + wantedUrl);
         for (int pass = 0; pass < 2; pass++) {

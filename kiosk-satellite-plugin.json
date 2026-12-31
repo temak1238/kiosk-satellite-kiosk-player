@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "kiosk-player",
   "name": "Kiosk Player",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "minAndroidSdk": 24,
   "minAppVersion": "2026.12.29",
   "entryClass": "io.github.temak1238.ksvideo.VideoPlugin",
@@ -32,7 +32,22 @@
     { "id": "playPause", "title": "Play or pause the video" },
     { "id": "stop", "title": "Stop the video" }
   ],
+  "buttons": [
+    { "id": "signIn", "title": "Sign in with Plex", "label": "Sign in", "group": "Plex server",
+      "description": "Shows a code to enter at plex.tv/link. Sign in with the main account of your Plex Home to assign its users to people." }
+  ],
   "settings": [
+    { "key": "people", "type": "list", "title": "People", "default": [], "group": "People", "addTitle": "Add person",
+      "description": "Gives each person their own Plex Home user, with their own progress and age limit. While the list is empty, everyone uses the signed-in Plex account. Once it has a row, everyone who is not in it sees no videos.",
+      "row": { "title": "person", "subtitle": "plexUser" },
+      "fields": [
+        { "key": "person", "type": "entity", "title": "Person", "domains": ["person"], "required": true,
+          "description": "The Home Assistant person linked to the user under Users & Roles." },
+        { "key": "plexUser", "type": "string", "title": "Plex user", "choices": "plugin", "required": true,
+          "emptyText": "Refresh to list the users of your Plex Home." },
+        { "key": "locks", "type": "boolean", "title": "Parental lock applies", "default": true,
+          "description": "Turn it off for adults, so they can watch while videos are locked." }
+      ] },
     { "key": "publishTitle", "type": "boolean", "title": "Show the title in Home Assistant", "default": true, "group": "Home Assistant",
       "description": "Off keeps what is playing out of Home Assistant and its history. The state, such as playing or paused, is still shown." },
     { "key": "duck", "type": "boolean", "title": "Lower the volume for the assistant", "default": true, "group": "Playback",
@@ -43,6 +58,8 @@
       "description": "Found automatically when you sign in. Or enter it before signing in, for example http://192.0.2.10:32400." },
     { "key": "token", "type": "secret", "title": "Plex token", "default": "", "group": "Plex server",
       "description": "Filled in when you sign in. Clear it to sign out on this kiosk." },
+    { "key": "accountToken", "type": "secret", "title": "Plex account token", "default": "", "group": "Plex server",
+      "description": "Filled in when you sign in. Only sent to plex.tv, to switch between the users of your Plex Home." },
     { "key": "machineId", "type": "string", "title": "Server ID", "default": "", "group": "Plex server",
       "description": "Filled in when you sign in. The token is only sent to this server." },
     { "key": "clientId", "type": "string", "title": "Device ID", "default": "", "group": "Plex server",

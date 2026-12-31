@@ -8,7 +8,9 @@ import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -28,6 +30,8 @@ public final class PlexTest {
         url = "http://127.0.0.1:" + http.getAddress().getPort();
         try {
             signIn();
+            homeUsers();
+            viewers();
             library();
             tracks();
             conversion();
@@ -68,6 +72,63 @@ public final class PlexTest {
         JSONArray conns = new JSONArray("[{'local':false,'uri':'https://r'},{'local':true,'uri':'https://l',"
             + "'address':'10.0.0.5','port':32400},{'relay':true,'uri':'https://relay'},{'local':false,'uri':'http://bad'}]");
         same(Arrays.asList("https://l", "http://10.0.0.5:32400", "https://r"), PlexAccount.addresses(conns));
+    }
+
+    private static void homeUsers() throws Exception {
+        PlexAccount a = new PlexAccount(url, "client");
+        List<PlexAccount.HomeUser> users = a.homeUsers("ACCOUNT");
+        same(2, users.size());
+        same("Children", users.get(0).name);
+        check(!users.get(0).pin && users.get(1).pin, "who has a PIN");
+        same("SERVER", a.userToken("ACCOUNT", "kid", null, "mine"));
+        requests.clear();
+        for (String pin : new String[] {null, "0000"}) {
+            try {
+                a.userToken("ACCOUNT", "adult", pin, "mine");
+                check(false, "needs the right PIN");
+            } catch (PlexAccount.PinException e) {
+                same(pin != null, e.wrong);
+            }
+        }
+        check(requests.stream().filter(r -> r.contains("/switch")).count() == 1, "no switch without a PIN");
+        same("SERVER", a.userToken("ACCOUNT", "adult", "1234", "mine"));
+        for (String[] bad : new String[][] {{"gone", "mine"}, {"kid", "elsewhere"}}) {
+            try {
+                a.userToken("ACCOUNT", bad[0], null, bad[1]);
+                check(false, "must fail for " + bad[0]);
+            } catch (PlexAccount.PinException e) {
+                check(false, "not a PIN problem");
+            } catch (IOException expected) {
+                // Fine.
+            }
+        }
+    }
+
+    private static Map<String, Object> row(String person, String plex, Object locks) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("person", person);
+        m.put("plexUser", plex);
+        m.put("locks", locks);
+        return m;
+    }
+
+    private static void viewers() {
+        same(Viewer.Kind.ACCOUNT, Viewer.of(null, "person.a").kind);
+        same(Viewer.Kind.ACCOUNT, Viewer.of(new ArrayList<>(), null).kind);
+        List<Object> rows = Arrays.asList(row("person.child", "kid", true), row("person.adult", "adult", false),
+            row("person.second_child", "kid", null), row("", "adult", false), row("person.half", "", false));
+        Viewer child = Viewer.of(rows, "person.child");
+        same("kid", child.plexUser);
+        check(child.locks && Viewer.of(rows, "person.second_child").locks, "the lock counts for children");
+        check(child.same(Viewer.of(rows, "person.second_child")), "both share one Plex user");
+        check(!Viewer.of(rows, "person.adult").locks, "but not for adults");
+        same(Viewer.Kind.UNKNOWN, Viewer.of(rows, null).kind);
+        // Guests, unknown people and half-filled rows never reach the main account.
+        for (String who : new String[] {"", "person.other", "person.half"}) {
+            same(Viewer.Kind.NOBODY, Viewer.of(rows, who).kind);
+            check(Viewer.of(rows, who).locks, "locked for " + who);
+        }
+        same(Viewer.Kind.NOBODY, Viewer.of(Arrays.asList(row("", "", null)), "person.adult").kind);
     }
 
     private static void library() throws Exception {
@@ -204,7 +265,7 @@ public final class PlexTest {
         String full = x.getRequestURI().toString();
         String token = x.getRequestHeaders().getFirst("X-Plex-Token");
         requests.add(full);
-        if (full.contains("SERVER") || full.contains("ACCOUNT")) leaks.add(full);
+        if (full.contains("SERVER") || full.contains("ACCOUNT") || full.contains("USERTOKEN")) leaks.add(full);
         if (path.equals("/identity") && token != null) leaks.add("identity");
         String film = "{'ratingKey':'7','type':'movie','title':'Film','year':1999,'duration':1000,'viewOffset':500,'Media':[{"
             + "'Part':[{'id':1,'key':'/library/parts/1/file.mkv','Stream':[{'id':10,'streamType':1,'codec':'h264'},"
@@ -214,7 +275,17 @@ public final class PlexTest {
         String body;
         if (path.equals("/api/v2/pins")) body = "{'id':5,'code':'AB12','expiresIn':900}";
         else if (path.equals("/api/v2/pins/5")) body = polls++ == 0 ? "{'authToken':null}" : "{'authToken':'ACCOUNT'}";
-        else if (path.equals("/api/v2/resources")) {
+        else if (path.equals("/api/v2/home/users")) {
+            body = "{'users':[{'uuid':'kid','title':'Children','protected':false},"
+                + "{'uuid':'adult','title':'Adult','protected':true},{'title':'no id'}]}";
+        } else if (path.endsWith("/switch")) {
+            boolean ok = "ACCOUNT".equals(token) && (path.contains("/kid/") || full.endsWith("?pin=1234"));
+            code = ok ? 201 : 403;
+            body = ok ? "{'authToken':'USERTOKEN'}" : "";
+        } else if (path.equals("/api/v2/resources") && "USERTOKEN".equals(token)) {
+            body = "[{'provides':'server','owned':false,'clientIdentifier':'other','accessToken':'WRONG'},"
+                + "{'provides':'server','owned':false,'clientIdentifier':'mine','accessToken':'SERVER'}]";
+        } else if (path.equals("/api/v2/resources")) {
             String conn = "'connections':[{'local':true,'uri':'https://127.0.0.1:1','address':'127.0.0.1','port':"
                 + x.getLocalAddress().getPort() + "}]}";
             body = "[{'provides':'client'},{'provides':'server','owned':false,'clientIdentifier':'mine','accessToken':'WRONG',"

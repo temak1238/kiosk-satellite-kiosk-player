@@ -129,15 +129,19 @@ final class BrowseView extends FrameLayout {
         detail = null;
         setBackgroundColor(ui.theme.groundColor());
         header(null, false);
-        if (!plugin.allowed()) locked();
+        Viewer v = plugin.viewer;
+        if (!plugin.allowed(v)) locked();
         else if (!plugin.signedIn()) welcome();
+        else if (v.kind == Viewer.Kind.UNKNOWN) show(waiting());
+        else if (v.kind == Viewer.Kind.NOBODY) nobody();
+        else if (v.kind == Viewer.Kind.USER && v.token == null) unlock(null, null);
         else if ("home".equals(tab)) home();
         else grid("movies".equals(tab) ? "movie" : "show", null);
     }
 
     private void header(String trail, boolean canGoBack) {
         KsViewHeader h = KsViewHeader.create().trail(clip(trail)).canGoBack(canGoBack);
-        if (canGoBack || !plugin.allowed() || !plugin.signedIn()) {
+        if (canGoBack || !ready()) {
             h.clearTabs().clearActions();
         } else {
             h.addTab("home", T.s("Start", "Home"), "mdi:home-outline").addTab("movies", T.s("Filme", "Movies"), "mdi:movie-outline")
@@ -222,6 +226,87 @@ final class BrowseView extends FrameLayout {
                 "They can only be unlocked in Home Assistant."), null, null));
     }
 
+    /** Whether the library of the active person can be shown. */
+    private boolean ready() {
+        Viewer v = plugin.viewer;
+        return plugin.allowed(v) && plugin.signedIn()
+            && (v.kind == Viewer.Kind.ACCOUNT || v.kind == Viewer.Kind.USER && v.token != null);
+    }
+
+    /** Another person took over the kiosk, so nothing of the last one stays on screen. */
+    void userChanged() {
+        hideKeyboard();
+        tab("home");
+    }
+
+    private void nobody() {
+        show(note("mdi:account-question-outline", T.s("Für dich ist kein Plex-Benutzer eingerichtet",
+            "No Plex user is set up for you"), T.s("Wechsle oben links den Benutzer oder ordne die Person in den Einstellungen des Plugins zu.",
+            "Switch the user at the top left, or assign this person in the settings of the plugin."), null, null));
+    }
+
+    /** Signs in as the Plex user of the active person and asks for the PIN when there is one. */
+    private void unlock(String pin, TextView problem) {
+        if (problem == null) show(waiting());
+        int at = screen;
+        plugin.unlockUser(pin, (ok, error) -> {
+            if (at != screen) return;
+            if (error == null) tab(tab);
+            else if (problem != null) problem.setText(error);
+            else show(failure(error, this::restart));
+        }, () -> {
+            if (at == screen) askPin();
+        });
+    }
+
+    private void askPin() {
+        ScrollView scroll = new ScrollView(getContext());
+        scroll.setFillViewport(true);
+        LinearLayout c = ui.box(true);
+        c.setGravity(Gravity.CENTER);
+        scroll.addView(c, new ViewGroup.LayoutParams(-1, -1));
+        TextView title = ui.text(T.s("Plex-PIN eingeben", "Enter the Plex PIN"), 22, 600, "onSurface");
+        title.setGravity(Gravity.CENTER);
+        c.addView(title);
+        TextView dots = ui.text("○ ○ ○ ○", 30, 600, "primary");
+        dots.setGravity(Gravity.CENTER);
+        c.addView(dots, Ui.at(-1, -2, 0, ui.px(8)));
+        TextView problem = ui.text("", 15, 400, "error");
+        problem.setGravity(Gravity.CENTER);
+        c.addView(problem, Ui.at(-1, -2, 0, ui.px(4)));
+        StringBuilder typed = new StringBuilder();
+        String[][] keys = {{"1", "2", "3"}, {"4", "5", "6"}, {"7", "8", "9"}, {"", "0", "⌫"}};
+        for (String[] line : keys) {
+            LinearLayout row = ui.box(false);
+            for (String key : line) {
+                TextView b = ui.button(key, false, () -> {
+                    if (key.isEmpty() || typed.length() >= 4 && !"⌫".equals(key)) return;
+                    if (!"⌫".equals(key)) typed.append(key);
+                    else if (typed.length() > 0) typed.setLength(typed.length() - 1);
+                    StringBuilder shown = new StringBuilder();
+                    for (int i = 0; i < 4; i++) shown.append(i > 0 ? " " : "").append(i < typed.length() ? "●" : "○");
+                    dots.setText(shown);
+                    if (typed.length() < 4) return;
+                    // A wrong PIN leaves the pad open for another try.
+                    problem.setText("");
+                    String pin = typed.toString();
+                    typed.setLength(0);
+                    unlock(pin, problem);
+                    plugin.later(() -> {
+                        if (typed.length() == 0) dots.setText("○ ○ ○ ○");
+                    }, 400);
+                });
+                b.setTextSize(22);
+                if (key.isEmpty()) b.setVisibility(INVISIBLE);
+                LinearLayout.LayoutParams lp = Ui.at(ui.px(96), ui.px(56), ui.px(6), ui.px(12));
+                lp.rightMargin = ui.px(6);
+                row.addView(b, lp);
+            }
+            c.addView(row, new LinearLayout.LayoutParams(-2, -2));
+        }
+        show(scroll);
+    }
+
     // Sign-in
 
     private void welcome() {
@@ -234,45 +319,23 @@ final class BrowseView extends FrameLayout {
     private void signIn() {
         show(waiting());
         int at = screen;
-        String clientId = plugin.text("clientId");
         String wanted = plugin.text("serverUrl");
         plugin.background(() -> {
             try {
-                PlexAccount account = new PlexAccount("https://plex.tv", clientId);
-                PlexAccount.Pin pin = account.createPin();
-                plugin.ui(() -> {
+                PlexAccount.Choice choice = plugin.signIn(wanted, code -> plugin.ui(() -> {
                     if (at != screen) return;
-                    LinearLayout c = (LinearLayout) note("mdi:cellphone-link", pin.code,
+                    LinearLayout c = (LinearLayout) note("mdi:cellphone-link", code,
                         T.s("Öffne am Handy oder PC plex.tv/link und gib diesen Code ein.",
                             "Open plex.tv/link on your phone or computer and enter this code."), null, null);
                     ((TextView) c.getChildAt(1)).setTextSize(56);
                     removeAllViews();
                     addView(c, new LayoutParams(-1, -1));
-                });
-                long end = System.currentTimeMillis() + pin.expiresIn * 1000L;
-                String token = null;
-                while (token == null) {
-                    Thread.sleep(2000);
-                    if (at != screen) return;
-                    if (System.currentTimeMillis() > end) {
-                        throw new IOException(T.s("Der Code ist abgelaufen", "The code expired"));
-                    }
-                    try {
-                        token = account.poll(pin);
-                    } catch (PlexHttp.StatusException e) {
-                        throw e;
-                    } catch (IOException e) {
-                        // A short network problem. The next round asks again.
-                    }
-                }
-                PlexAccount.Choice choice = account.findServer(token, VideoPlugin.cleanUrl(wanted));
-                if (at != screen) return;
+                }), (code, left) -> true, () -> at == screen);
+                if (choice == null) return;
                 plugin.signedIn(choice);
                 plugin.ui(() -> {
                     if (at == screen) restart();
                 });
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
             } catch (IOException e) {
                 plugin.log("Sign-in failed: " + e.getMessage());
                 plugin.ui(() -> {
@@ -481,7 +544,7 @@ final class BrowseView extends FrameLayout {
     // Search
 
     private void search() {
-        if (!plugin.allowed() || !plugin.signedIn() || !below.isEmpty()) return;
+        if (!ready() || !below.isEmpty()) return;
         LinearLayout page = ui.box(true);
         EditText field = new EditText(getContext());
         field.setHint(T.s("Film oder Serie", "Movie or show"));

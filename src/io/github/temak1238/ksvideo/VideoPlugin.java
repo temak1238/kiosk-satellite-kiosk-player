@@ -6,8 +6,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -33,6 +35,11 @@ public final class VideoPlugin implements KioskPlugin {
     private volatile Map<String, Object> settings = Collections.emptyMap();
     private volatile boolean verified;
     private volatile boolean stopped;
+    /** The person active on the kiosk, empty for a guest, null while unknown. */
+    private volatile String person;
+    volatile Viewer viewer = Viewer.of(null, null);
+    /** The press of the sign-in button that is still going, or null. */
+    private volatile String signInRun;
 
     // Main thread only.
     BrowseView view;
@@ -46,7 +53,12 @@ public final class VideoPlugin implements KioskPlugin {
         reports = Executors.newSingleThreadExecutor();
         images = new Images(this);
         if (text("clientId").isEmpty()) save(Collections.singletonMap("clientId", UUID.randomUUID().toString()));
-        for (String e : new String[] {"screensaver.state", "screen.state", "voice.state"}) host.subscribe(e);
+        for (String e : new String[] {"screensaver.state", "screen.state", "voice.state", "user.state"}) host.subscribe(e);
+        viewer = Viewer.of(settings.get("people"), null);
+        host.executeCommand("getActiveUser", Collections.emptyMap(), (ok, data, error) -> {
+            // An event that came first is newer.
+            if (person == null) activeUser(ok && data instanceof Map ? (Map<?, ?>) data : Collections.emptyMap());
+        });
         host.registerView("library", new BrowseView.Factory(this));
         publishAllowed();
         publishState("ready", "");
@@ -54,7 +66,7 @@ public final class VideoPlugin implements KioskPlugin {
 
     @Override
     public void configure(Map<String, Object> settings) {
-        String account = text("serverUrl") + text("token");
+        String account = text("serverUrl") + text("token") + text("accountToken");
         Map<String, Object> next = new HashMap<>(settings);
         // The settings page never shows the lock. Only Home Assistant changes it, whatever else arrives here.
         boolean allowed = allowed();
@@ -62,10 +74,8 @@ public final class VideoPlugin implements KioskPlugin {
         this.settings = next;
         if (tampered) host.updateSettings(Collections.singletonMap("videoAllowed", allowed));
         verified = false;
-        boolean accountChanged = !account.equals(text("serverUrl") + text("token"));
-        ui(() -> {
-            if (accountChanged && view != null) view.restart();
-        });
+        boolean accountChanged = !account.equals(text("serverUrl") + text("token") + text("accountToken"));
+        ui(() -> updateViewer(accountChanged));
     }
 
     @Override
@@ -85,6 +95,14 @@ public final class VideoPlugin implements KioskPlugin {
             save(Collections.singletonMap("videoAllowed", on));
             if (before == on) publishAllowed();
             else ui(this::lockChanged);
+            return;
+        }
+        if ("ks.user.state".equals(event)) {
+            activeUser(payload);
+            return;
+        }
+        if (event.startsWith("settings.")) {
+            settingsEvent(event, payload);
             return;
         }
         ui(() -> {
@@ -113,17 +131,178 @@ public final class VideoPlugin implements KioskPlugin {
         });
     }
 
+    // Who watches
+
+    private void activeUser(Map<?, ?> user) {
+        Object entity = Boolean.TRUE.equals(user.get("isGuest")) ? null : user.get("personEntity");
+        person = entity == null ? "" : entity.toString().trim();
+        ui(() -> updateViewer(false));
+    }
+
+    private void updateViewer(boolean always) {
+        Viewer next = Viewer.of(settings.get("people"), person);
+        if (!always && next.same(viewer)) return;
+        viewer = next;
+        images.clear();
+        if (playback == null) publishState("ready", "");
+        if (view != null) view.userChanged();
+    }
+
+    /** Gets the access of the active Plex user. The error is a {@link PlexAccount.PinException} when a PIN is needed. */
+    void unlockUser(String pin, Done<Boolean> done, Runnable askPin) {
+        Viewer v = viewer;
+        background(() -> {
+            String error = null;
+            boolean ask = false;
+            try {
+                if (v.kind == Viewer.Kind.USER && v.token == null) {
+                    v.token = account().userToken(accountToken(), v.plexUser, pin, text("machineId"));
+                }
+            } catch (PlexAccount.PinException e) {
+                ask = !e.wrong;
+                error = e.getMessage();
+            } catch (IOException | RuntimeException e) {
+                error = e.getMessage() == null ? e.toString() : e.getMessage();
+                log("Plex user: " + error);
+            }
+            boolean first = ask;
+            String text = error;
+            ui(() -> {
+                if (v != viewer) return;
+                if (first) askPin.run();
+                else done.result(text == null, text);
+            });
+        });
+    }
+
+    PlexAccount account() {
+        return new PlexAccount("https://plex.tv", text("clientId"));
+    }
+
+    /** Installations from before 0.2 only have the token for the server, which for the owner often works here too. */
+    private String accountToken() {
+        String t = text("accountToken");
+        return t.isEmpty() ? text("token") : t;
+    }
+
+    private void settingsEvent(String event, Map<String, Object> payload) {
+        String run = String.valueOf(payload.get("run"));
+        if ("settings.button".equals(event) && "signIn".equals(payload.get("id"))) {
+            signInRun = run;
+            background(() -> signInFromSettings(run));
+        } else if ("settings.cancel".equals(event)) {
+            if (run.equals(signInRun)) signInRun = null;
+        } else if ("settings.choices".equals(event) && "people.plexUser".equals(payload.get("key"))) {
+            background(() -> listPlexUsers(run));
+        }
+    }
+
+    private void listPlexUsers(String run) {
+        try {
+            if (accountToken().isEmpty()) {
+                throw new IOException(T.s("Zuerst unten mit Plex anmelden", "Sign in with Plex below first"));
+            }
+            List<PlexAccount.HomeUser> users = account().homeUsers(accountToken());
+            if (users.isEmpty()) throw new IOException(T.s("Dieses Konto hat kein Plex Home", "This account has no Plex Home"));
+            List<String> ids = new ArrayList<>();
+            List<String> names = new ArrayList<>();
+            for (PlexAccount.HomeUser u : users) {
+                ids.add(u.id);
+                String name = u.name + (u.pin ? " (PIN)" : "");
+                names.add(name.substring(0, Math.min(name.length(), 80)));
+            }
+            host.setSettingChoices("people.plexUser", ids.toArray(new String[0]), names.toArray(new String[0]));
+            host.setupResult(run, "success", T.s("Gefunden: ", "Found: ") + users.size());
+        } catch (IOException e) {
+            boolean refused = e instanceof PlexHttp.StatusException && ((PlexHttp.StatusException) e).code < 500;
+            log("Plex users: " + e.getMessage());
+            host.setupResult(run, "error", refused ? T.s("Bitte unten einmal neu mit Plex anmelden",
+                "Please sign in with Plex again below") : String.valueOf(e.getMessage()));
+        }
+    }
+
+    private void signInFromSettings(String run) {
+        try {
+            PlexAccount.Choice c = signIn("", code -> { }, (code, left) -> showCode(run, code),
+                () -> run.equals(signInRun));
+            if (c == null) return;
+            signedIn(c);
+            host.setupResult(run, "success", T.s("Angemeldet an ", "Signed in to ") + c.name);
+            ui(() -> updateViewer(true));
+        } catch (IOException e) {
+            log("Sign-in failed: " + e.getMessage());
+            host.setupResult(run, "error", String.valueOf(e.getMessage()));
+        } finally {
+            if (run.equals(signInRun)) signInRun = null;
+        }
+    }
+
+    private boolean showCode(String run, String code) {
+        String text = T.s("Code auf plex.tv/link eingeben: ", "Enter this code at plex.tv/link: ") + code;
+        try {
+            return host.setupResult(run, "running", text, "https://plex.tv/link", T.s("plex.tv/link öffnen", "Open plex.tv/link"));
+        } catch (UnsupportedOperationException | LinkageError e) {
+            // Older Kiosk Satellite versions show no link.
+            return host.setupResult(run, "running", text);
+        }
+    }
+
+    interface Code {
+        void show(String code);
+    }
+
+    interface Waiting {
+        /** Called every few seconds. Returns false when nobody waits any more. */
+        boolean still(String code, long secondsLeft);
+    }
+
+    interface Alive {
+        boolean yes();
+    }
+
+    /** The whole sign-in with a code. Runs on a background thread and returns null when it was given up. */
+    PlexAccount.Choice signIn(String wantedUrl, Code show, Waiting waiting, Alive alive) throws IOException {
+        PlexAccount account = account();
+        PlexAccount.Pin pin = account.createPin();
+        show.show(pin.code);
+        long end = System.currentTimeMillis() + pin.expiresIn * 1000L;
+        while (alive.yes() && !stopped) {
+            long left = (end - System.currentTimeMillis()) / 1000;
+            if (left <= 0) throw new IOException(T.s("Der Code ist abgelaufen", "The code expired"));
+            if (!waiting.still(pin.code, left)) return null;
+            String token = null;
+            try {
+                Thread.sleep(2000);
+                token = account.poll(pin);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            } catch (PlexHttp.StatusException e) {
+                throw e;
+            } catch (IOException e) {
+                // A short network problem. The next round asks again.
+            }
+            if (token != null) return alive.yes() ? account.findServer(token, cleanUrl(wantedUrl)) : null;
+        }
+        return null;
+    }
+
     // Parental lock
+
+    /** Whether this person may watch now. Adults can be left out of the lock. */
+    boolean allowed(Viewer v) {
+        return allowed() || !v.locks;
+    }
 
     boolean allowed() {
         return !Boolean.FALSE.equals(settings.get("videoAllowed"));
     }
 
     private void lockChanged() {
-        if (!allowed()) stopPlayback();
+        if (playback != null && !allowed(playback.viewer)) stopPlayback();
         publishAllowed();
-        if (playback == null) publishState(allowed() ? "ready" : "locked", "");
-        if (view != null) view.restart();
+        if (playback == null) publishState("ready", "");
+        if (view != null && viewer.locks) view.restart();
         log(allowed() ? "Video allowed" : "Video locked");
     }
 
@@ -132,7 +311,7 @@ public final class VideoPlugin implements KioskPlugin {
     }
 
     void publishState(String state, String title) {
-        String shown = "ready".equals(state) && !allowed() ? "locked" : state;
+        String shown = "ready".equals(state) && !allowed(viewer) ? "locked" : state;
         entity(() -> host.publishTextSensor("video_state", T.s("Video Status", "Video state"), shown));
         String visible = flag("publishTitle") ? title : "";
         entity(() -> host.publishTextSensor("video_title", T.s("Video Titel", "Video title"),
@@ -152,7 +331,7 @@ public final class VideoPlugin implements KioskPlugin {
 
     /** @param item with its tracks, as {@link PlexServer#details} returns it */
     void play(Context context, Item item, long fromMs) {
-        if (!allowed()) {
+        if (!allowed(viewer)) {
             if (view != null) view.restart();
             return;
         }
@@ -179,7 +358,7 @@ public final class VideoPlugin implements KioskPlugin {
         p.release();
         host.hideOverlay(OVERLAY);
         publishState("ready", "");
-        if (view != null) view.played(p.item);
+        if (view != null && p.viewer == viewer) view.played(p.item);
     }
 
     /** Leaves the player and the library, like the X of every Kiosk Satellite view. */
@@ -269,11 +448,19 @@ public final class VideoPlugin implements KioskPlugin {
 
     /** Asks the server in the background and answers on the main thread. */
     <R> void fetch(Fetch<R> work, Done<R> done) {
+        Viewer v = viewer;
+        // What was asked for one person is never shown to the next.
+        fetch(v, work, (value, error) -> {
+            if (v == viewer) done.result(value, error);
+        });
+    }
+
+    <R> void fetch(Viewer who, Fetch<R> work, Done<R> done) {
         background(() -> {
             R value = null;
             String error = null;
             try {
-                value = work.get(server());
+                value = work.get(server(who));
             } catch (IOException | RuntimeException e) {
                 error = e.getMessage() == null ? e.toString() : e.getMessage();
                 log("Plex: " + error);
@@ -299,7 +486,9 @@ public final class VideoPlugin implements KioskPlugin {
     }
 
     /** Runs on a background thread. Checks once per session that the address still belongs to the same server. */
-    PlexServer server() throws IOException {
+    PlexServer server(Viewer who) throws IOException {
+        String token = who.kind == Viewer.Kind.ACCOUNT ? text("token") : who.kind == Viewer.Kind.USER ? who.token : null;
+        if (token == null) throw new IOException(T.s("Kein Zugang zu Plex", "No access to Plex"));
         String url = cleanUrl(text("serverUrl"));
         if (!verified) {
             String id = PlexAccount.identity(url, text("clientId"));
@@ -312,13 +501,15 @@ public final class VideoPlugin implements KioskPlugin {
             if (known.isEmpty()) save(Collections.singletonMap("machineId", id));
             verified = true;
         }
-        return new PlexServer(url, text("token"), text("clientId"));
+        return new PlexServer(url, token, text("clientId"));
     }
 
+    /** The saved list of people stays as it is. */
     void signedIn(PlexAccount.Choice c) {
         Map<String, Object> v = new HashMap<>();
         v.put("serverUrl", c.url);
         v.put("token", c.token);
+        v.put("accountToken", c.accountToken);
         v.put("machineId", c.machineId);
         save(v);
         verified = true;

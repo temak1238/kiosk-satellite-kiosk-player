@@ -37,19 +37,21 @@ final class Images {
             view.setImageBitmap(known);
             return;
         }
+        Viewer viewer = plugin.viewer;
         try {
             loader.execute(() -> {
                 if (!key.equals(view.getTag())) return;
                 try {
-                    PlexServer s = plugin.server();
+                    PlexServer s = plugin.server(viewer);
                     byte[] data = PlexHttp.bytes("GET", s.imageUrl(path, width, height),
                         PlexHttp.headers(s.clientId, s.token), "image/*", 15000);
                     BitmapFactory.Options o = new BitmapFactory.Options();
                     o.inPreferredConfig = Bitmap.Config.RGB_565;
                     Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length, o);
                     if (b == null) return;
-                    cache.put(key, b);
                     plugin.ui(() -> {
+                        if (viewer != plugin.viewer) return;
+                        cache.put(key, b);
                         if (!key.equals(view.getTag())) return;
                         view.setImageBitmap(b);
                         view.setAlpha(0f);
@@ -62,6 +64,10 @@ final class Images {
         } catch (RejectedExecutionException ignored) {
             // The plugin is stopping.
         }
+    }
+
+    void clear() {
+        cache.evictAll();
     }
 
     void close() {

@@ -20,13 +20,27 @@ A plugin for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) to b
 - Holds off the screensaver while a video plays and lowers the volume while the voice assistant talks
 - English and German
 
+## A Plex user for each person
+
+With a Plex Home, every person can see their own library, progress and age limit:
+
+1. In Kiosk Satellite, link each user to their Home Assistant person under **Settings > Users & Roles**.
+2. Open the settings of the plugin and press **Sign in**. Use the main account of your Plex Home.
+3. Under **People**, add a row for each person and pick their Plex user. Several people can share one.
+
+When another user becomes active on the kiosk, the library changes with them. A video that already plays goes on for the person who started it. If the Plex user has a PIN, the plugin asks for it after each change and never saves it.
+
+While the list is empty, everyone uses the signed-in account. **Once it has a row, everyone who is not in it, guests included, sees no videos.** Turn off **Parental lock applies** for adults, so they can watch while videos are locked.
+
+Give the profiles of adults a PIN in Kiosk Satellite or in Plex. Otherwise a child can switch to them on the kiosk.
+
 ## Parental lock and Home Assistant
 
 With ESPHome and native entities turned on in Kiosk Satellite, the plugin adds these entities:
 
 | Entity | What it does |
 | --- | --- |
-| **Video allowed** (switch) | Off stops a running video and locks the library |
+| **Video allowed** (switch) | Off stops a running video and locks the library, for everyone the lock applies to |
 | **Video state** (text sensor) | `ready`, `loading`, `playing`, `paused`, `error` or `locked` |
 | **Video title** (text sensor) | What is playing. Can be turned off in the settings |
 
