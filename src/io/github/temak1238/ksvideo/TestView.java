@@ -323,7 +323,9 @@ final class TestView extends FrameLayout {
         LinearLayout c = page(item.title, true);
         label(c, item.title, 24, 600, "onSurface", 8);
         label(c, item.tech(), 15, 400, "onSurfaceVariant", 4);
-        label(c, T.s("Der Test ändert deinen Plex-Fortschritt nicht.", "The test does not change your Plex progress."),
+        label(c, plugin.flag("reportProgress")
+                ? T.s("Plex merkt sich, wie weit du geschaut hast.", "Plex remembers how far you watched.")
+                : T.s("Der Test ändert deinen Plex-Fortschritt nicht.", "The test does not change your Plex progress."),
             14, 400, "onSurfaceVariant", 4);
         button(c, T.s("1. Original direkt abspielen", "1. Play the original directly"), true, () -> play(item, null));
         for (PlexServer.Quality q : PlexServer.QUALITIES) {

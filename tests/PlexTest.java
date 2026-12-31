@@ -31,6 +31,8 @@ public final class PlexTest {
             library();
             conversion();
             playlists();
+            timeline();
+            recovery();
             same("Short", TestView.clip(" Short "));
             same("", TestView.clip(null));
             check(TestView.clip(new String(new char[90]).replace('\0', 'x')).length() == 40, "header text length");
@@ -82,17 +84,17 @@ public final class PlexTest {
             refuse = n;
             requests.clear();
             List<String> log = new ArrayList<>();
-            PlexServer.Stream st = s.startConversion(item, PlexServer.QUALITIES[1], log::add);
+            PlexServer.Stream st = s.startConversion(item, PlexServer.QUALITIES[1], 90_500, log::add);
             same(PlexServer.VARIANTS[n], st.variant);
             same(url + "/video/:/transcode/universal/session/abc/base/index.m3u8", st.url);
             same((long) n, requests.stream().filter(r -> r.contains("/universal/stop")).count());
             if (n < 2) check(log.toString().contains("video transcode h264; audio copy aac"), "decision: " + log);
-            check(requests.stream().anyMatch(r -> r.contains("start.m3u8") && r.contains("videoResolution=1280x720")
+            check(requests.stream().anyMatch(r -> r.contains("start.m3u8") && r.contains("videoResolution=1280x720") && r.contains("&offset=90&")
                 && r.contains("path=%2Flibrary%2Fmetadata%2F7")), "start parameters");
         }
         refuse = 3;
         try {
-            s.startConversion(item, PlexServer.QUALITIES[1], x -> { });
+            s.startConversion(item, PlexServer.QUALITIES[1], 0, x -> { });
             check(false, "must fail when every variant is refused");
         } catch (IOException e) {
             same("HTTP 400", e.getMessage());
@@ -113,6 +115,34 @@ public final class PlexTest {
         }
     }
 
+    private static void timeline() throws Exception {
+        PlexServer s = new PlexServer(url, "SERVER", "client");
+        PlexServer.Item item = s.shelves().get(1).items.get(0);
+        same(500L, item.resumeMs);
+        requests.clear();
+        check(s.timeline(item, "abc", "playing", 700, -1) == null, "playing goes on");
+        same("/:/timeline?ratingKey=7&key=%2Flibrary%2Fmetadata%2F7&identifier=com.plexapp.plugins.library"
+            + "&state=playing&time=700&duration=1000", requests.get(0));
+        same("2006 Ended by the server", s.timeline(item, "abc", "paused", 700, 900));
+    }
+
+    private static void recovery() {
+        for (int status : new int[] {0, 500, 503}) check(Recovery.worthRetrying(status, false), "retry " + status);
+        for (int status : new int[] {401, 403, 404}) check(!Recovery.worthRetrying(status, false), "no retry " + status);
+        check(Recovery.worthRetrying(404, true), "a lost conversion starts again");
+        check(!Recovery.worthRetrying(401, true), "a refused token does not");
+        Recovery r = new Recovery();
+        for (int i = 0; i < 5; i++) check(r.next() > 0, "attempt " + i);
+        same(-1L, r.next());
+        r.tick(true, 0);
+        r.tick(true, 29_000);
+        same(-1L, r.next());
+        r.tick(true, 30_000);
+        r.tick(true, 60_000);
+        same(500L, r.next());
+        same(6, r.total());
+    }
+
     private static int polls;
 
     private static void answer(HttpExchange x) throws IOException {
@@ -122,7 +152,7 @@ public final class PlexTest {
         requests.add(full);
         if (full.contains("SERVER") || full.contains("ACCOUNT")) leaks.add(full);
         if (path.equals("/identity") && token != null) leaks.add("identity");
-        String film = "{'ratingKey':'7','type':'movie','title':'Film','year':1999,'duration':1000,'Media':[{'bitrate':8500,"
+        String film = "{'ratingKey':'7','type':'movie','title':'Film','year':1999,'duration':1000,'viewOffset':500,'Media':[{'bitrate':8500,"
             + "'videoCodec':'h264','audioCodec':'ac3','container':'mkv','videoResolution':'1080',"
             + "'Part':[{'key':'/library/parts/1/file.mkv'}]}]}";
         int code = 200;
@@ -150,6 +180,11 @@ public final class PlexTest {
         } else if (path.endsWith("/decision")) {
             body = "{'MediaContainer':{'generalDecisionCode':1001,'Metadata':[{'Media':[{'Part':[{'Stream':["
                 + "{'streamType':1,'decision':'transcode','codec':'h264'},{'streamType':2,'decision':'copy','codec':'aac'}]}]}]}]}}";
+        } else if (path.equals("/:/timeline")) {
+            if (!"abc".equals(x.getRequestHeaders().getFirst("X-Plex-Session-Identifier"))) leaks.add("no session");
+            body = full.contains("paused")
+                ? "{'MediaContainer':{'terminationCode':2006,'terminationText':'Ended by the server'}}"
+                : "{'MediaContainer':{'size':0}}";
         } else if (path.endsWith("/start.m3u8")) {
             code = refuse-- > 0 ? 400 : 200;
             body = playlist;

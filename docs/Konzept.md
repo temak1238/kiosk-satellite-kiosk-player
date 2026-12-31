@@ -1,6 +1,6 @@
 # Konzept: Video Player für Kiosk Satellite
 
-Stand: 2026-12-31, Stufe 0: Test-Plugin 0.0.1 gebaut, Test am Gerät steht aus.
+Stand: 2026-12-31, Stufe 0 läuft: Original direkt funktioniert am Tablet, Test-Plugin 0.0.2 prüft Rückmeldung an Plex und Wiederverbinden.
 
 ## Ziel
 
@@ -111,7 +111,7 @@ Grenzen: Der Schalter sperrt nur dieses Plugin, nicht andere Apps oder den Brows
 
 ## Stufe 0: Testablauf
 
-Das Test-Plugin hat die eigene ID `video-player-test`, damit die endgültige ID frei bleibt. Es ändert den Fortschritt in Plex nicht.
+Das Test-Plugin hat die eigene ID `video-player-test`, damit die endgültige ID frei bleibt. Seit 0.0.2 meldet es den Fortschritt an Plex (abschaltbar) und startet an der gespeicherten Stelle.
 
 1. Anmelden, Film auswählen, **Original direkt** abspielen: Bild, Ton, Vor- und Zurückspringen.
 2. Denselben Film **umgewandelt** abspielen (720p). Das Plugin probiert drei Arten der Anfrage und notiert, welche klappt.
@@ -120,6 +120,12 @@ Das Test-Plugin hat die eigene ID `video-player-test`, damit die endgültige ID 
 5. Reiter **Bericht** als Screenshot sichern: Startzeit, Decoder, ausgelassene Bilder, Aussetzer, Fehler.
 
 Erstes Ergebnis: Media3 1.5.1 mit HLS braucht verkleinert rund 0,5 MB im Paket (erlaubt sind 4 MB). R8 benennt die Klassen dabei in eigene Paketnamen um, ein eigenes Werkzeug dafür ist nicht nötig.
+
+### Ergebnisse
+
+- **0.0.1, Android-Tablet, Original direkt** (720p, H.264, AC3 in MKV): erstes Bild nach 1,6 s, keine ausgelassenen Bilder, Ton über den Dolby-Decoder des Geräts, kein Bildschirmschoner.
+- Nach 11 Minuten Abbruch mit HTTP 503 vom Plex-Server, ohne Springen oder Pause davor. Vermutung: Plex beendet nach rund 10 Minuten eine Wiedergabe, zu der keine Rückmeldung (`/:/timeline`) kommt. Prüfung mit 0.0.2, Gegenprobe über die Einstellung „Report playback to Plex“.
+- Unabhängig von der Ursache muss der Player nach Serverfehlern an derselben Stelle neu verbinden.
 
 ## Offen
 

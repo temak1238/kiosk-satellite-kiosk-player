@@ -20,6 +20,8 @@ public final class VideoTestPlugin implements KioskPlugin {
     PluginHost host;
     Report report;
     private ExecutorService io;
+    /** Progress reports go one by one, so "stopped" cannot overtake "playing". */
+    private ExecutorService reports;
     private volatile Map<String, Object> settings = Collections.emptyMap();
     private volatile boolean verified;
     /** The view on screen. Main thread only. */
@@ -31,6 +33,7 @@ public final class VideoTestPlugin implements KioskPlugin {
         this.settings = new HashMap<>(settings);
         report = new Report(host);
         io = Executors.newCachedThreadPool();
+        reports = Executors.newSingleThreadExecutor();
         if (text("clientId").isEmpty()) save(Collections.singletonMap("clientId", UUID.randomUUID().toString()));
         for (String e : new String[] {"screensaver.state", "voice.state", "wakeword.detected"}) {
             try {
@@ -63,9 +66,11 @@ public final class VideoTestPlugin implements KioskPlugin {
 
     @Override
     public void stop() {
-        if (io != null) io.shutdownNow();
         main.post(() -> {
             if (view != null) view.dispose();
+            // After dispose, so the last "stopped" report and the end of a conversion still go out.
+            if (io != null) io.shutdown();
+            if (reports != null) reports.shutdown();
         });
     }
 
@@ -86,8 +91,16 @@ public final class VideoTestPlugin implements KioskPlugin {
     }
 
     void background(Runnable work) {
+        run(io, work);
+    }
+
+    void inOrder(Runnable work) {
+        run(reports, work);
+    }
+
+    private static void run(ExecutorService on, Runnable work) {
         try {
-            io.execute(work);
+            on.execute(work);
         } catch (RejectedExecutionException ignored) {
             // The plugin is stopping.
         }

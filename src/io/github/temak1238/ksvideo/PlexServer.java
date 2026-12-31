@@ -28,6 +28,8 @@ final class PlexServer {
         String resolution;
         int bitrate;
         long durationMs;
+        /** Where Plex says the user stopped watching. */
+        long resumeMs;
 
         String tech() {
             StringBuilder sb = new StringBuilder();
@@ -144,6 +146,7 @@ final class PlexServer {
         it.resolution = res.matches("\\d+") ? res + "p" : res;
         it.bitrate = first.optInt("bitrate");
         it.durationMs = m.optLong("duration");
+        it.resumeMs = m.optLong("viewOffset");
         return it;
     }
 
@@ -155,11 +158,11 @@ final class PlexServer {
      * Starts a conversion. Plex answers some players with HTTP 400 and gives no reason, so each variant is tried
      * and logged. The result names the one that worked.
      */
-    Stream startConversion(Item item, Quality quality, Log log) throws IOException {
+    Stream startConversion(Item item, Quality quality, long fromMs, Log log) throws IOException {
         IOException last = null;
         for (String variant : VARIANTS) {
             String session = UUID.randomUUID().toString();
-            Map<String, String> p = conversionParams(item, quality, variant, session);
+            Map<String, String> p = conversionParams(item, quality, variant, session, fromMs);
             String query = PlexHttp.query(p);
             Map<String, String> headers = conversionHeaders(variant, session);
             try {
@@ -191,14 +194,14 @@ final class PlexServer {
         return h;
     }
 
-    Map<String, String> conversionParams(Item item, Quality q, String variant, String session) {
+    Map<String, String> conversionParams(Item item, Quality q, String variant, String session, long fromMs) {
         Map<String, String> p = new LinkedHashMap<>();
         p.put("path", "/library/metadata/" + item.key);
         p.put("mediaIndex", "0");
         p.put("partIndex", "0");
         p.put("protocol", "hls");
         p.put("fastSeek", "1");
-        p.put("offset", "0");
+        p.put("offset", String.valueOf(fromMs / 1000));
         p.put("copyts", "1");
         p.put("maxVideoBitrate", String.valueOf(q.kbps));
         p.put("videoResolution", q.size);
@@ -263,6 +266,34 @@ final class PlexServer {
                 .append(' ').append(s.optString("codec"));
         }
         return sb.length() == 0 ? "empty" : sb.toString();
+    }
+
+    /**
+     * Tells Plex what plays and where. Returns the reason when Plex wants the playback to end, otherwise null.
+     */
+    String timeline(Item item, String session, String state, long timeMs, long durationMs) throws IOException {
+        Map<String, String> p = new LinkedHashMap<>();
+        p.put("ratingKey", item.key);
+        p.put("key", "/library/metadata/" + item.key);
+        p.put("identifier", "com.plexapp.plugins.library");
+        p.put("state", state);
+        p.put("time", String.valueOf(timeMs));
+        p.put("duration", String.valueOf(durationMs > 0 ? durationMs : item.durationMs));
+        String body = PlexHttp.text("GET", base + "/:/timeline?" + PlexHttp.query(p), sessionHeaders(session),
+            "application/json", 5000);
+        try {
+            JSONObject mc = new JSONObject(body).optJSONObject("MediaContainer");
+            if (mc == null || !mc.has("terminationCode")) return null;
+            return mc.optString("terminationCode") + " " + mc.optString("terminationText");
+        } catch (org.json.JSONException e) {
+            return null;
+        }
+    }
+
+    Map<String, String> sessionHeaders(String session) {
+        Map<String, String> h = PlexHttp.headers(clientId, token);
+        h.put("X-Plex-Session-Identifier", session);
+        return h;
     }
 
     /** Keeps a paused conversion alive. */
