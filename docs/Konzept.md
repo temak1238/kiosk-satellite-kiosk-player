@@ -1,6 +1,6 @@
 # Konzept: Kiosk Player für Kiosk Satellite
 
-Stand: 2026-12-31, Stufe 0 bestanden, 0.1.0 läuft am Tablet (Mediathek, Vollbild, DTS-Umwandlung, Untertitel, Sperre), 0.1.3 veröffentlicht, 0.2.0 (Plex-Benutzer je Person) gebaut, Test am Gerät offen.
+Stand: 2026-12-31, Stufe 0 bestanden, 0.1.0 läuft am Tablet (Mediathek, Vollbild, DTS-Umwandlung, Untertitel, Sperre), 0.1.3 veröffentlicht, 0.2.1 (Plex-Benutzer je Person) läuft auf allen Geräten, 0.3.0 (YouTube) gebaut.
 
 ## Ziel
 
@@ -69,8 +69,11 @@ Eine Quelle meldet, was sie kann (Bibliothek, Suche, Weiterschauen, Fortschritt)
 - Kein Auslesen der Videoadressen: verstößt gegen die Nutzungsbedingungen, bricht häufig und würde die Aufnahme bei den Community-Plugins gefährden.
 - Manche Videos erlauben kein Einbetten und laufen dann nicht.
 - Der Player verlangt eine Referer-Kennung, sonst kommt Fehler 153.
-- Suche braucht einen eigenen API-Schlüssel des Benutzers. Einfacher Einstieg: Links aus Home Assistant und feste Wiedergabelisten.
-- Nutzungsbedingungen vor der Umsetzung im Original prüfen.
+- Umsetzung ab 0.3.0: nur freigegebene Kanäle und Wiedergabelisten, keine Suche. Sie kommen aus den öffentlichen Feeds von YouTube (`feeds/videos.xml`), ohne API-Schlüssel, jeweils die neuesten 15 Videos. Shorts erkennt man dort am Link.
+- Kanäle nur per Kanal-ID. Aus `@name` ließe sich die ID nur durch Auslesen der Webseite gewinnen, das verbieten die Regeln.
+- Regeln für den Player (gelesen am 2026-12-31): nichts darf ihn überlagern, deshalb liegen Titel und Knöpfe in einer Leiste darüber. Die App nennt sich über die Adresse der Seite mit ihrer App-ID.
+- „Weitere Videos“ im Player öffnet youtube.com in einem neuen Fenster. Das Plugin blockiert jede Navigation, schließt am Ende des Videos und auch dann, wenn der Player selbst ein anderes Video beginnt.
+- **Offene Abweichung:** Die Entwicklerregeln verlangen, für jedes eingebettete Video nachzusehen, ob es „speziell für Kinder“ ist. Das geht nur mit API-Schlüssel. Bis dahin läuft alles im erweiterten Datenschutzmodus (`youtube-nocookie.com`). Vor der Aufnahme in die Community-Plugins klären.
 
 ## Home Assistant und Kindersicherung
 
@@ -140,9 +143,10 @@ Mehrere Personen dürfen denselben Plex-Benutzer haben, sie teilen sich dann auc
 0. **Machbarkeit:** Ein Plex-Film direkt und umgewandelt, Paketgröße, Bildschirmschoner, Wakeword. Test auf einem vorhandenen Tablet.
 1. **0.1 Plex:** Anmeldung, Weiterschauen, Bibliotheken, Details, Suche, Player, Fortschritt, dazu Kindersicherung und Status für Home Assistant.
 2. **0.2:** Plex-Benutzer je Kiosk-Benutzer.
-3. **0.3:** Start eines Titels aus Home Assistant, nächste Folge automatisch, Vorwarnung vor der Sperre (falls gewünscht).
-4. **0.4 Jellyfin oder YouTube**, Reihenfolge offen.
-5. **Danach:** Aufnahme bei den Community-Plugins, Smart Clock.
+3. **0.3:** YouTube mit freigegebenen Kanälen (gebaut, Test am Gerät offen).
+4. **Danach:** Start eines Titels aus Home Assistant, nächste Folge automatisch, Vorwarnung vor der Sperre (falls gewünscht).
+5. **Jellyfin**, falls gewünscht.
+6. **Später:** Aufnahme bei den Community-Plugins, Smart Clock.
 
 ## Stufe 0: Testablauf
 

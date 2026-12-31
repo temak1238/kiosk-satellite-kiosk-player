@@ -129,18 +129,21 @@ final class BrowseView extends FrameLayout {
     // Navigation
 
     private void tab(String id) {
-        tab = "movies".equals(id) || "shows".equals(id) ? id : "home";
+        boolean youtube = !plugin.youtubeSources().isEmpty();
+        tab = "movies".equals(id) || "shows".equals(id) || youtube && "youtube".equals(id) ? id : "home";
         below.clear();
         detail = null;
         setBackgroundColor(ui.theme.groundColor());
         header(null, false);
         Viewer v = plugin.viewer;
         if (!plugin.allowed(v)) locked();
+        else if (!plugin.signedIn() && "youtube".equals(tab)) youtube();
         else if (!plugin.signedIn()) welcome();
         else if (v.kind == Viewer.Kind.UNKNOWN) show(waiting());
         else if (v.kind == Viewer.Kind.NOBODY) nobody();
         else if (v.kind == Viewer.Kind.USER && v.token == null) unlock(null, null);
         else if ("home".equals(tab)) home();
+        else if ("youtube".equals(tab)) youtube();
         else grid("movies".equals(tab) ? "movie" : "show", null);
     }
 
@@ -152,10 +155,15 @@ final class BrowseView extends FrameLayout {
         if (canGoBack || !ready()) {
             h.clearTabs().clearActions();
             if (!canGoBack && plugin.signedIn()) userButton(h);
+            if (!canGoBack && !plugin.signedIn() && plugin.allowed(plugin.viewer) && !plugin.youtubeSources().isEmpty()) {
+                // YouTube works without a Plex account.
+                h.addTab("home", "Plex", "mdi:plex").addTab("youtube", "YouTube", "mdi:youtube").activeTab(tab);
+            }
         } else {
             h.addTab("home", T.s("Start", "Home"), "mdi:home-outline").addTab("movies", T.s("Filme", "Movies"), "mdi:movie-outline")
-                .addTab("shows", T.s("Serien", "Shows"), "mdi:television-classic").activeTab(tab)
-                .addAction("search", T.s("Suche", "Search"), "mdi:magnify", false);
+                .addTab("shows", T.s("Serien", "Shows"), "mdi:television-classic");
+            if (!plugin.youtubeSources().isEmpty()) h.addTab("youtube", "YouTube", "mdi:youtube");
+            h.activeTab(tab).addAction("search", T.s("Suche", "Search"), "mdi:magnify", false);
             userButton(h);
         }
         shell.setHeader(h);
@@ -418,6 +426,37 @@ final class BrowseView extends FrameLayout {
         });
     }
 
+    // YouTube
+
+    private void youtube() {
+        show(waiting());
+        int at = screen;
+        plugin.youtube((shelves, error) -> {
+            if (at != screen) return;
+            ScrollView scroll = new ScrollView(getContext());
+            LinearLayout c = column(scroll);
+            for (YouTube.Shelf shelf : shelves) {
+                c.addView(ui.text(shelf.title, 20, 600, "onSurface"), Ui.at(-1, -2, 0, ui.px(16)));
+                if (shelf.problem != null) {
+                    c.addView(ui.text(shelf.problem, 15, 400, "onSurfaceVariant"), Ui.at(-1, -2, 0, ui.px(8)));
+                    continue;
+                }
+                HorizontalScrollView row = new HorizontalScrollView(getContext());
+                row.setHorizontalScrollBarEnabled(false);
+                LinearLayout tiles = ui.box(false);
+                for (YouTube.Video video : shelf.videos) {
+                    Tile t = new Tile(true);
+                    t.show(video);
+                    plugin.onClick(t, () -> plugin.play(video));
+                    tiles.addView(t, Ui.at(ui.px(240), -2, tiles.getChildCount() == 0 ? 0 : ui.px(14), 0));
+                }
+                row.addView(tiles);
+                c.addView(row, Ui.at(-1, -2, 0, ui.px(10)));
+            }
+            show(scroll);
+        });
+    }
+
     /** A picture with a title, upright for libraries and wide with progress for "Continue watching". */
     private final class Tile extends LinearLayout {
         private final boolean wide;
@@ -448,6 +487,15 @@ final class BrowseView extends FrameLayout {
             int w = MeasureSpec.getSize(widthSpec);
             picture.getLayoutParams().height = wide ? w * 9 / 16 : w * 3 / 2;
             super.onMeasure(widthSpec, heightSpec);
+        }
+
+        void show(YouTube.Video video) {
+            title.setText(video.title);
+            title.setSingleLine(false);
+            title.setMaxLines(2);
+            detail.setText(video.channel + (video.day.isEmpty() ? "" : " · " + video.day));
+            bar.setVisibility(GONE);
+            plugin.images.load(picture, video.picture(), 320, 180);
         }
 
         void show(Item item) {

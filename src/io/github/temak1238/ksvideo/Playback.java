@@ -4,6 +4,7 @@ package io.github.temak1238.ksvideo;
 import android.content.Context;
 import android.os.SystemClock;
 import android.view.TextureView;
+import android.view.View;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
@@ -37,12 +38,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import me.jxl.kiosk.plugins.KsTheme;
 
 /**
  * One title from start to stop, without any user interface. Picks between the original and a conversion, starts again
  * after failures and reports to Plex and Home Assistant. Main thread only.
  */
-final class Playback {
+final class Playback implements Running {
     interface Listener {
         void changed();
 
@@ -103,6 +105,21 @@ final class Playback {
         plan.badAudio = audio != null && REFUSED_AUDIO.contains(audio.codec);
     }
 
+    @Override
+    public Viewer viewer() {
+        return viewer;
+    }
+
+    @Override
+    public View createView(Context context, KsTheme theme) {
+        return new PlayerView(context, plugin, theme, this);
+    }
+
+    @Override
+    public void destroyView(View view) {
+        ((PlayerView) view).detach();
+    }
+
     // For the player view
 
     void attach(Listener l, TextureView view) {
@@ -138,7 +155,8 @@ final class Playback {
         return d > 0 ? d : item.durationMs;
     }
 
-    void toggle() {
+    @Override
+    public void toggle() {
         if (failed) {
             failed = false;
             wantPlay = true;
@@ -538,7 +556,8 @@ final class Playback {
         });
     }
 
-    void kioskEvent(String event, Map<String, Object> payload) {
+    @Override
+    public void kioskEvent(String event, Map<String, Object> payload) {
         if (released || payload == null) return;
         if ("ks.voice.state".equals(event)) {
             Object state = payload.get("state");
@@ -561,7 +580,8 @@ final class Playback {
         if (listener != null) listener.changed();
     }
 
-    void release() {
+    @Override
+    public void release() {
         if (released) return;
         if (everReady) {
             timeline("stopped");

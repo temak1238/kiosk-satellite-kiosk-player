@@ -32,6 +32,7 @@ public final class PlexTest {
             signIn();
             homeUsers();
             viewers();
+            youtube();
             library();
             tracks();
             conversion();
@@ -137,6 +138,50 @@ public final class PlexTest {
         same(Viewer.Kind.NOBODY, Viewer.of(rows, "kid", "").kind);
         same(Viewer.Kind.ACCOUNT, Viewer.of(null, "kid", "person.adult").kind);
         same(Viewer.Kind.NOBODY, Viewer.of(Arrays.asList(row("", "", null)), "", "person.adult").kind);
+    }
+
+    private static void youtube() throws Exception {
+        String base = "https://www.youtube.com/feeds/videos.xml?";
+        String id = "UCabcdefghijklmnopqrstuv";
+        for (String in : new String[] {id, " " + id + " ", "https://www.youtube.com/channel/" + id + "/videos"}) {
+            same(base + "channel_id=" + id, YouTube.feed(in));
+        }
+        same(base + "playlist_id=PL0123456789", YouTube.feed("https://www.youtube.com/watch?v=abcdefghijk&list=PL0123456789&index=2"));
+        same(base + "playlist_id=PL0123456789", YouTube.feed("PL0123456789"));
+        for (String in : new String[] {"", "https://www.youtube.com/@name", "UCtooshort", "PL0123456789&x=<"}) {
+            check(YouTube.feed(in) == null, "no feed for " + in);
+        }
+        String entry = "<entry><yt:videoId>%s</yt:videoId><title>A &amp; B</title><link rel=\"alternate\" href=\"https://www.youtube.com/%s\"/>"
+            + "<author><name>Channel</name></author><published>2026-12-23T20:00:01+00:00</published></entry>";
+        List<YouTube.Video> videos = YouTube.parse("<?xml version=\"1.0\"?><feed xmlns:yt=\"http://www.youtube.com/xml/schemas/2015\" "
+            + "xmlns=\"http://www.w3.org/2005/Atom\"><title>Feed</title>" + String.format(entry, "abcdefghi-_", "watch?v=abcdefghi-_")
+            + String.format(entry, "ABCDEFGHIJK", "shorts/ABCDEFGHIJK") + String.format(entry, "';alert(1)", "watch") + "</feed>");
+        same(2, videos.size());
+        same("A & B", videos.get(0).title);
+        same("Channel", videos.get(0).channel);
+        same("2026-12-23", videos.get(0).day);
+        check(!videos.get(0).isShort && videos.get(1).isShort, "Shorts are known by their link");
+        try {
+            YouTube.page("';alert(1)//", 0, "de");
+            check(false, "must refuse an odd ID");
+        } catch (IllegalArgumentException expected) {
+            // Fine.
+        }
+
+        Map<String, Object> all = new HashMap<>();
+        all.put("name", "For all");
+        all.put("source", id);
+        Map<String, Object> adults = new HashMap<>(all);
+        adults.put("name", "Adults");
+        adults.put("adults", true);
+        List<Object> rows = Arrays.asList(all, adults);
+        List<Object> people = Arrays.asList(row("person.child", "kid", true), row("person.adult", "adult", false));
+        same(1, YouTube.sources(rows, Viewer.of(people, "kid", "person.child")).size());
+        same(1, YouTube.sources(rows, Viewer.of(people, "kid", Viewer.GUEST)).size());
+        same(2, YouTube.sources(rows, Viewer.of(people, "kid", "person.adult")).size());
+        same(0, YouTube.sources(rows, Viewer.of(people, "", "person.other")).size());
+        same(0, YouTube.sources(rows, Viewer.of(people, "", null)).size());
+        same(2, YouTube.sources(rows, Viewer.of(null, "", "person.child")).size());
     }
 
     private static void library() throws Exception {

@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.view.View;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import me.jxl.kiosk.plugins.KioskPlugin;
 import me.jxl.kiosk.plugins.KsTheme;
 import me.jxl.kiosk.plugins.OverlayFactory;
@@ -45,7 +47,8 @@ public final class VideoPlugin implements KioskPlugin {
 
     // Main thread only.
     BrowseView view;
-    private Playback playback;
+    private Running playback;
+    private final YouTube youtube = new YouTube();
 
     @Override
     public void start(PluginHost host, Map<String, Object> settings) {
@@ -69,6 +72,7 @@ public final class VideoPlugin implements KioskPlugin {
     @Override
     public void configure(Map<String, Object> settings) {
         String account = text("serverUrl") + text("token") + text("accountToken");
+        Object channels = Arrays.asList(this.settings.get("youtube"), this.settings.get("hideShorts"));
         Map<String, Object> next = new HashMap<>(settings);
         // The settings page never shows the lock. Only Home Assistant changes it, whatever else arrives here.
         boolean allowed = allowed();
@@ -76,7 +80,8 @@ public final class VideoPlugin implements KioskPlugin {
         this.settings = next;
         if (tampered) host.updateSettings(Collections.singletonMap("videoAllowed", allowed));
         verified = false;
-        boolean accountChanged = !account.equals(text("serverUrl") + text("token") + text("accountToken"));
+        boolean accountChanged = !account.equals(text("serverUrl") + text("token") + text("accountToken"))
+            || !channels.equals(Arrays.asList(next.get("youtube"), next.get("hideShorts")));
         ui(() -> updateViewer(accountChanged));
     }
 
@@ -321,7 +326,7 @@ public final class VideoPlugin implements KioskPlugin {
     }
 
     private void lockChanged() {
-        if (playback != null && !allowed(playback.viewer)) stopPlayback();
+        if (playback != null && !allowed(playback.viewer())) stopPlayback();
         publishAllowed();
         if (playback == null) publishState("ready", "");
         if (view != null && viewer.locks) view.restart();
@@ -353,34 +358,47 @@ public final class VideoPlugin implements KioskPlugin {
 
     /** @param item with its tracks, as {@link PlexServer#details} returns it */
     void play(Context context, Item item, long fromMs) {
+        if (!mayStart()) return;
+        Playback p = new Playback(this, context, item);
+        show(p);
+        p.load(fromMs);
+    }
+
+    void play(YouTube.Video video) {
+        if (mayStart()) show(new YouTubePlayer(this, video));
+    }
+
+    private boolean mayStart() {
         if (!allowed(viewer)) {
             if (view != null) view.restart();
-            return;
+            return false;
         }
         if (playback != null) playback.release();
-        Playback p = new Playback(this, context, item);
+        return true;
+    }
+
+    private void show(Running p) {
         playback = p;
         host.showOverlay(OVERLAY, OverlaySpec.fullScreen().layer(OverlaySpec.LAYER_VIEWS)
             .enter(OverlaySpec.FADE).exit(OverlaySpec.FADE), new OverlayFactory() {
                 @Override public View create(Context context, KsTheme theme) {
-                    return new PlayerView(context, VideoPlugin.this, theme, p);
+                    return p.createView(context, theme);
                 }
 
                 @Override public void onDestroy(View v) {
-                    ((PlayerView) v).detach();
+                    p.destroyView(v);
                 }
             });
-        p.load(fromMs);
     }
 
     void stopPlayback() {
         if (playback == null) return;
-        Playback p = playback;
+        Running p = playback;
         playback = null;
         p.release();
         host.hideOverlay(OVERLAY);
         publishState("ready", "");
-        if (view != null && p.viewer == viewer) view.played(p.item);
+        if (view != null && p instanceof Playback && p.viewer() == viewer) view.played(((Playback) p).item);
     }
 
     /** Leaves the player and the library, like the X of every Kiosk Satellite view. */
@@ -491,6 +509,29 @@ public final class VideoPlugin implements KioskPlugin {
             String text = error;
             ui(() -> done.result(v, text));
         });
+    }
+
+    List<YouTube.Source> youtubeSources() {
+        return YouTube.sources(settings.get("youtube"), viewer);
+    }
+
+    /** Reads all feeds at once and answers on the main thread in the order of the settings. */
+    void youtube(Done<List<YouTube.Shelf>> done) {
+        Viewer v = viewer;
+        List<YouTube.Source> sources = youtubeSources();
+        boolean hideShorts = flag("hideShorts");
+        YouTube.Shelf[] shelves = new YouTube.Shelf[sources.size()];
+        AtomicInteger left = new AtomicInteger(shelves.length);
+        for (int i = 0; i < shelves.length; i++) {
+            int at = i;
+            background(() -> {
+                shelves[at] = youtube.shelf(sources.get(at), hideShorts);
+                if (left.decrementAndGet() > 0) return;
+                ui(() -> {
+                    if (v == viewer) done.result(Arrays.asList(shelves), null);
+                });
+            });
+        }
     }
 
     boolean signedIn() {

@@ -2,7 +2,9 @@
 -keep public class io.github.temak1238.ksvideo.VideoPlugin { public <init>(); public *; }
 # Media3 and its dependencies move into this package, so they cannot meet the copies inside Kiosk Satellite.
 -repackageclasses io.github.temak1238.ksvideo.shaded
--keepattributes SourceFile,LineNumberTable
+-keepattributes SourceFile,LineNumberTable,RuntimeVisibleAnnotations
+# The YouTube page calls these by name.
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
 # Annotations that only exist at build time.
 -dontwarn org.checkerframework.**
 -dontwarn javax.annotation.**

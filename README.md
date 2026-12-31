@@ -1,6 +1,6 @@
 # Kiosk Player for Kiosk Satellite
 
-A plugin for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) to browse and watch the movies and TV shows on your Plex server, right on your wall panel.
+A plugin for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) to browse and watch the movies and TV shows on your Plex server and the YouTube channels you choose, right on your wall panel.
 
 > **Early version.** Tested on one Android tablet so far.
 
@@ -35,6 +35,18 @@ While the list is empty, everyone uses the signed-in account. **Once it has a ro
 
 Give the profiles of adults a PIN in Kiosk Satellite or in Plex. Otherwise a child can switch to them on the kiosk.
 
+## YouTube channels and playlists
+
+Add the channels and playlists you want under **YouTube** in the settings. A YouTube tab then shows their latest videos. It needs no Google account and no API key, and works without Plex too.
+
+- **Channel:** open it in YouTube, choose **more > Share channel > Copy channel ID**. A link with `@name` is not enough
+- **Playlist:** paste the link of a public or unlisted playlist
+- There is no search, and links inside the player lead nowhere, so the kiosk stays with your selection. A video closes when it ends
+- **Adults only** hides a row from guests and from everyone the parental lock applies to
+- YouTube only names the latest 15 videos of a channel or playlist. Shorts are hidden unless you want them
+
+Videos play in YouTube's own embedded player, with its ads, in the privacy-enhanced mode. Channels can forbid that for single videos. By using this part you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms) and the [Google Privacy Policy](https://policies.google.com/privacy). The plugin does not look up whether YouTube marks a video as made for kids.
+
 ## Parental lock and Home Assistant
 
 With ESPHome and native entities turned on in Kiosk Satellite, the plugin adds these entities:
@@ -66,7 +78,7 @@ The lock only covers this plugin, not other apps or the browser. Turn on Kiosk M
 ## Planned
 
 - Next episode starts by itself
-- More sources: Jellyfin, then YouTube through its official embedded player
+- Jellyfin as another source
 
 Music is out of scope. Kiosk Satellite already covers it through Music Assistant.
 

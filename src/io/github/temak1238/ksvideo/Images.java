@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory;
 import android.util.LruCache;
 import android.widget.ImageView;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -42,9 +43,14 @@ final class Images {
             loader.execute(() -> {
                 if (!key.equals(view.getTag())) return;
                 try {
-                    PlexServer s = plugin.server(viewer);
-                    byte[] data = PlexHttp.bytes("GET", s.imageUrl(path, width, height),
-                        PlexHttp.headers(s.clientId, s.token), "image/*", 15000);
+                    byte[] data;
+                    if (path.startsWith("https://i.ytimg.com/")) {
+                        data = PlexHttp.bytes("GET", path, Collections.emptyMap(), "image/*", 15000);
+                    } else {
+                        PlexServer s = plugin.server(viewer);
+                        data = PlexHttp.bytes("GET", s.imageUrl(path, width, height),
+                            PlexHttp.headers(s.clientId, s.token), "image/*", 15000);
+                    }
                     BitmapFactory.Options o = new BitmapFactory.Options();
                     o.inPreferredConfig = Bitmap.Config.RGB_565;
                     Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length, o);
