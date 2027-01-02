@@ -92,7 +92,7 @@ The lock only covers this plugin, not other apps or the browser. Turn on Kiosk M
 Say *"Play Sintel on the player"* or *"Spiele Sintel im Player"* to a kiosk with Voice Satellite, and the title starts on that kiosk. *"Play the show ..."* and *"Play the movie ..."* narrow it down.
 
 - A show goes on with the next episode, a movie where you stopped
-- When it is not clear which title you mean, the kiosk shows what it found
+- A word that was slightly misheard is fine. When it is not clear which title you mean, the kiosk shows what it found
 - It plays from the library of the person active on the kiosk. The parental lock and the **Plugin views** permission of their role apply as usual
 - YouTube videos cannot be started by voice
 

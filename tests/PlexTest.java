@@ -479,6 +479,18 @@ public final class PlexTest {
         same("4", picked("Spiele Sintel im Player", film, film, two));
         same("of 2", picked("Spiele Sintel im Player", film, show));
         same("3", picked("Spiele die Serie Sintel im Player", film, show));
+        // Speech recognition writes what it knows.
+        Item opal = named("5", "show", "Outback Opal Hunters");
+        same("5", picked("Spiele Outback Opel Hunters im Player ab.", opal));
+        same("5", picked("Spiele Outback Opel Hunters im Player", film, opal));
+        same("of 2", picked("Spiele Outback Opel Hunters im Player", opal, named("6", "show", "Outback Opels Hunters")));
+        same("6", picked("Spiele Titanik im Player", named("6", "movie", "Titanic")));
+        same("6", picked("Spiele Paw Petrol im Player", named("6", "show", "PAW Patrol – Helfer auf vier Pfoten")));
+        same("6", picked("Spiele Spiderman im Player", named("6", "movie", "Spider-Man"), named("7", "movie", "Spider-Man 2")));
+        same("of 1", picked("Spiele Cars im Player", named("6", "movie", "Cats")));
+        same("of 1", picked("Spiele Cars zwei im Player", named("6", "movie", "Cars 3")));
+        same("of 1", picked("Spiele Cars zwei im Player", named("6", "movie", "Cars")));
+        same("of 1", picked("Spiele Hunters Outback im Player", opal));
         // Plex also finds what only sounds alike.
         same("of 1", picked("Spiele Titanic im Player", film));
         same("of 0", picked("Spiele Titanic im Player"));
